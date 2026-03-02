@@ -170,81 +170,82 @@ export function ExercisePage() {
                     )}
                 </div>
 
-                {/* Answer Panel */}
-                {!correction && (
-                    <div className="glass-card" style={{ padding: '2rem', marginBottom: '1.5rem', animation: 'slide-up 0.3s ease-out' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
-                            <h2 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--gray-600)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                                ✍️ Ta Réponse
-                            </h2>
-                            {/* Lang Toggle */}
-                            <div style={{ display: 'flex', gap: '0.25rem', background: 'var(--gray-100)', borderRadius: 'var(--radius-md)', padding: '0.25rem' }}>
-                                {(['FR', 'DZ'] as const).map((l) => (
-                                    <button
-                                        key={l}
-                                        onClick={() => setLang(l)}
-                                        style={{
-                                            padding: '0.375rem 0.75rem',
-                                            fontSize: '0.8rem',
-                                            fontWeight: 600,
-                                            borderRadius: 'var(--radius-sm)',
-                                            border: 'none',
-                                            cursor: 'pointer',
-                                            background: lang === l ? 'white' : 'transparent',
-                                            color: lang === l ? 'var(--primary-700)' : 'var(--gray-500)',
-                                            boxShadow: lang === l ? 'var(--shadow-sm)' : 'none',
-                                        }}
-                                    >
-                                        {l === 'FR' ? '🇫🇷 Français' : '🇹🇳 Darija β'}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        <textarea
-                            value={answerText}
-                            onChange={(e) => setAnswerText(e.target.value)}
-                            placeholder="Écris ta réponse ici..."
-                            className="input-field"
-                            style={{
-                                minHeight: 200,
-                                resize: 'vertical',
-                                fontFamily: "'Fira Code', 'Cascadia Code', monospace",
-                                fontSize: '0.9rem',
-                                lineHeight: 1.7,
-                            }}
-                        />
-
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '1rem' }}>
-                            <span style={{ fontSize: '0.8rem', color: 'var(--gray-400)' }}>
-                                {answerText.length} caractères
-                            </span>
-
-                            {submitError && (
-                                <span style={{ fontSize: '0.85rem', color: 'var(--error-600)' }}>
-                                    {submitError}
-                                </span>
-                            )}
-
-                            <button
-                                onClick={handleSubmit}
-                                disabled={!answerText.trim() || submitting || !user}
-                                className="btn btn-primary"
-                                style={{ minWidth: 160 }}
-                            >
-                                {submitting ? (
-                                    <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                        <span className="spinner" /> Correction en cours...
-                                    </span>
-                                ) : !user ? (
-                                    'Connecte-toi d\'abord'
-                                ) : (
-                                    '🚀 Soumettre ma réponse'
-                                )}
-                            </button>
+                {/* Answer Panel — always visible so students can retry */}
+                <div className="glass-card" style={{ padding: '2rem', marginBottom: '1.5rem', animation: 'slide-up 0.3s ease-out' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+                        <h2 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--gray-600)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                            ✍️ Ta Réponse
+                        </h2>
+                        {/* Lang Toggle */}
+                        <div style={{ display: 'flex', gap: '0.25rem', background: 'var(--gray-100)', borderRadius: 'var(--radius-md)', padding: '0.25rem' }}>
+                            {(['FR', 'DZ'] as const).map((l) => (
+                                <button
+                                    key={l}
+                                    onClick={() => setLang(l)}
+                                    style={{
+                                        padding: '0.375rem 0.75rem',
+                                        fontSize: '0.8rem',
+                                        fontWeight: 600,
+                                        borderRadius: 'var(--radius-sm)',
+                                        border: 'none',
+                                        cursor: 'pointer',
+                                        background: lang === l ? 'white' : 'transparent',
+                                        color: lang === l ? 'var(--primary-700)' : 'var(--gray-500)',
+                                        boxShadow: lang === l ? 'var(--shadow-sm)' : 'none',
+                                    }}
+                                >
+                                    {l === 'FR' ? '🇫🇷 Français' : '🇹🇳 Darija β'}
+                                </button>
+                            ))}
                         </div>
                     </div>
-                )}
+
+                    <textarea
+                        value={answerText}
+                        onChange={(e) => setAnswerText(e.target.value)}
+                        placeholder="Écris ta réponse ici..."
+                        className="input-field"
+                        style={{
+                            minHeight: 200,
+                            resize: 'vertical',
+                            fontFamily: "'Fira Code', 'Cascadia Code', monospace",
+                            fontSize: '0.9rem',
+                            lineHeight: 1.7,
+                        }}
+                    />
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '1rem' }}>
+                        <span style={{ fontSize: '0.8rem', color: 'var(--gray-400)' }}>
+                            {answerText.length} caractères
+                        </span>
+
+                        {submitError && (
+                            <span style={{ fontSize: '0.85rem', color: 'var(--error-600)' }}>
+                                {submitError}
+                            </span>
+                        )}
+
+                        <button
+                            onClick={handleSubmit}
+                            disabled={!answerText.trim() || submitting || !user}
+                            className="btn btn-primary"
+                            style={{ minWidth: 160 }}
+                        >
+                            {submitting ? (
+                                <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                    <span className="spinner" /> Correction en cours...
+                                </span>
+                            ) : !user ? (
+                                'Connecte-toi d\'abord'
+                            ) : correction ? (
+                                '🔄 Réessayer'
+                            ) : (
+                                '🚀 Soumettre ma réponse'
+                            )}
+                        </button>
+                    </div>
+                </div>
+
 
                 {/* Correction Panel */}
                 {correction && (

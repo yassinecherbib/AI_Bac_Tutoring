@@ -13,7 +13,7 @@ CORRECTION_SYSTEM_PROMPT = get_prompt_text("correction_system.txt")
 CHAT_SYSTEM_PROMPT = get_prompt_text("chat_system.txt")
 
 # Cerebras Model (using a high-performance model)
-MODEL = "cerebras/oss-120b"
+MODEL = "gpt-oss-120b"
 
 
 async def generate_correction(
@@ -38,11 +38,11 @@ async def generate_correction(
     # Dynamic max tokens based on max points (Roughly assuming: <3 short, <=5 multi-step, >5 full breakdown)
     max_pts = float(exercise.get("max_points", 5))
     if max_pts < 3:
-        max_tokens = 400
-    elif max_pts <= 5:
-        max_tokens = 900
-    else:
         max_tokens = 1200
+    elif max_pts <= 5:
+        max_tokens = 2000
+    else:
+        max_tokens = 3000
 
     # Simple retry loop for API errors
     for attempt in range(3):
