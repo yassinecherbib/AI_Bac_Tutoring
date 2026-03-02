@@ -1,0 +1,41 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from app.config import settings
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(
+        title="TuniBAC AI",
+        description="AI-Powered Tunisian Baccalaureate — Computer Science Platform",
+        version="1.0.0",
+        docs_url="/docs",
+        redoc_url="/redoc",
+    )
+
+    # CORS
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.allowed_origins_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    # Register routers
+    from app.routers import auth, exams, exercises, submissions, corrections, chat
+
+    app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
+    app.include_router(exams.router, prefix="/api/v1/exams", tags=["Exams"])
+    app.include_router(exercises.router, prefix="/api/v1/exercises", tags=["Exercises"])
+    app.include_router(submissions.router, prefix="/api/v1/submissions", tags=["Submissions"])
+    app.include_router(corrections.router, prefix="/api/v1/corrections", tags=["Corrections"])
+    app.include_router(chat.router, prefix="/api/v1/chat", tags=["Chat"])
+
+    @app.get("/", tags=["Health"])
+    async def health_check():
+        return {"status": "ok", "service": "TuniBAC AI API", "version": "1.0.0"}
+
+    return app
+
+
+app = create_app()

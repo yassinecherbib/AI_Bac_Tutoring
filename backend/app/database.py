@@ -1,0 +1,139 @@
+"""
+Lightweight Supabase client using httpx for PostgREST API.
+Replaces the supabase-py package to avoid build issues on Python 3.14.
+"""
+
+import httpx
+from app.config import settings
+
+
+class SupabaseTable:
+    """Fluent query builder for a single Supabase table via PostgREST."""
+
+    def __init__(self, table_name: str, base_url: str, headers: dict):
+        self._table = table_name
+        self._url = f"{base_url}/rest/v1/{table_name}"
+        self._headers = headers
+        self._params: dict = {}
+        self._method = "GET"
+        self._body = None
+        self._count_mode = None
+
+    def select(self, columns: str = "*", count: str = None) -> "SupabaseTable":
+        self._method = "GET"
+        self._params["select"] = columns
+        if count:
+            self._count_mode = count
+            self._headers = {**self._headers, "Prefer": "count=exact"}
+        return self
+
+    def insert(self, data: dict | list) -> "SupabaseTable":
+        self._method = "POST"
+        self._body = data
+        self._headers = {
+            **self._headers,
+            "Prefer": "return=representation",
+        }
+        return self
+
+    def update(self, data: dict) -> "SupabaseTable":
+        self._method = "PATCH"
+        self._body = data
+        self._headers = {
+            **self._headers,
+            "Prefer": "return=representation",
+        }
+        return self
+
+    def delete(self) -> "SupabaseTable":
+        self._method = "DELETE"
+        self._headers = {
+            **self._headers,
+            "Prefer": "return=representation",
+        }
+        return self
+
+    def eq(self, column: str, value) -> "SupabaseTable":
+        self._params[column] = f"eq.{value}"
+        return self
+
+    def neq(self, column: str, value) -> "SupabaseTable":
+        self._params[column] = f"neq.{value}"
+        return self
+
+    def order(self, column: str, desc: bool = False) -> "SupabaseTable":
+        direction = "desc" if desc else "asc"
+        self._params["order"] = f"{column}.{direction}"
+        return self
+
+    def limit(self, count: int) -> "SupabaseTable":
+        self._headers = {**self._headers, "Range": f"0-{count - 1}"}
+        return self
+
+    def execute(self) -> "SupabaseResponse":
+        with httpx.Client(timeout=30.0) as client:
+            if self._method == "GET":
+                resp = client.get(self._url, headers=self._headers, params=self._params)
+            elif self._method == "POST":
+                resp = client.post(
+                    self._url,
+                    headers=self._headers,
+                    json=self._body,
+                    params=self._params,
+                )
+            elif self._method == "PATCH":
+                resp = client.patch(
+                    self._url,
+                    headers=self._headers,
+                    json=self._body,
+                    params=self._params,
+                )
+            elif self._method == "DELETE":
+                resp = client.delete(
+                    self._url, headers=self._headers, params=self._params
+                )
+            else:
+                raise ValueError(f"Unknown method: {self._method}")
+
+            resp.raise_for_status()
+
+            data = resp.json() if resp.text else []
+            count = None
+            if self._count_mode and "content-range" in resp.headers:
+                range_header = resp.headers["content-range"]
+                if "/" in range_header:
+                    count = int(range_header.split("/")[1])
+
+            return SupabaseResponse(data=data, count=count)
+
+
+class SupabaseResponse:
+    """Response wrapper matching supabase-py interface."""
+
+    def __init__(self, data: list | dict, count: int = None):
+        self.data = data if isinstance(data, list) else [data]
+        self.count = count
+
+
+class SupabaseClient:
+    """Lightweight Supabase client for PostgREST operations."""
+
+    def __init__(self, url: str, key: str):
+        self._base_url = url
+        self._headers = {
+            "apikey": key,
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+        }
+
+    def table(self, table_name: str) -> SupabaseTable:
+        return SupabaseTable(table_name, self._base_url, self._headers.copy())
+
+
+# Singleton client instance
+supabase = SupabaseClient(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_KEY)
+
+
+def get_db() -> SupabaseClient:
+    """Dependency injection for Supabase client."""
+    return supabase

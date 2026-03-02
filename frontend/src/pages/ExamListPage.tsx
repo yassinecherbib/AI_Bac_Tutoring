@@ -1,0 +1,175 @@
+import { useState, useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { examsApi } from '../api/exams';
+import type { Exam } from '../types';
+
+const YEARS = Array.from({ length: 16 }, (_, i) => 2009 + i).reverse();
+const TOPICS = [
+    'Algorithmique',
+    'Récursivité',
+    'Base de données',
+    'Programmation orientée objet',
+    'Structures de données',
+    'Complexité',
+    'Réseaux',
+    'Programmation Web',
+];
+
+export function ExamListPage() {
+    const [params, setParams] = useSearchParams();
+    const [exams, setExams] = useState<Exam[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    const yearFilter = params.get('year');
+    const sessionFilter = params.get('session');
+
+    useEffect(() => {
+        setLoading(true);
+        const queryParams: Record<string, any> = {};
+        if (yearFilter) queryParams.year = parseInt(yearFilter);
+        if (sessionFilter) queryParams.session = sessionFilter;
+
+        examsApi.list(queryParams)
+            .then((data) => setExams(data.exams))
+            .catch(console.error)
+            .finally(() => setLoading(false));
+    }, [yearFilter, sessionFilter]);
+
+    const setFilter = (key: string, val: string) => {
+        const next = new URLSearchParams(params);
+        val ? next.set(key, val) : next.delete(key);
+        setParams(next);
+    };
+
+    return (
+        <div className="page-wrapper">
+            <div className="container">
+                {/* Header */}
+                <div style={{ marginBottom: '2rem' }}>
+                    <h1 style={{ fontSize: '2rem', fontWeight: 800, marginBottom: '0.5rem' }}>
+                        📚 Examens BAC Informatique
+                    </h1>
+                    <p style={{ color: 'var(--gray-500)', fontSize: '1rem' }}>
+                        15 ans d'examens — Filtre par année et session
+                    </p>
+                </div>
+
+                {/* Filter Bar */}
+                <div style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '0.75rem',
+                    marginBottom: '2rem',
+                    animation: 'slide-up 0.3s ease-out',
+                }}>
+                    <select
+                        value={yearFilter || ''}
+                        onChange={(e) => setFilter('year', e.target.value)}
+                        className="input-field"
+                        style={{ width: 'auto', minWidth: 180 }}
+                    >
+                        <option value="">Toutes les années</option>
+                        {YEARS.map((y) => (
+                            <option key={y} value={y}>{y}</option>
+                        ))}
+                    </select>
+
+                    <select
+                        value={sessionFilter || ''}
+                        onChange={(e) => setFilter('session', e.target.value)}
+                        className="input-field"
+                        style={{ width: 'auto', minWidth: 180 }}
+                    >
+                        <option value="">Toutes les sessions</option>
+                        <option value="PRINCIPALE">Principale</option>
+                        <option value="CONTROLE">Contrôle</option>
+                    </select>
+
+                    {(yearFilter || sessionFilter) && (
+                        <button
+                            onClick={() => setParams({})}
+                            className="btn btn-ghost"
+                            style={{ fontSize: '0.85rem' }}
+                        >
+                            ✕ Réinitialiser
+                        </button>
+                    )}
+                </div>
+
+                {/* Exam Grid */}
+                {loading ? (
+                    <div style={{ textAlign: 'center', padding: '4rem 0' }}>
+                        <div className="spinner" style={{ width: 40, height: 40, margin: '0 auto 1rem', borderWidth: 3 }} />
+                        <p style={{ color: 'var(--gray-500)' }}>Chargement des examens...</p>
+                    </div>
+                ) : exams.length === 0 ? (
+                    <div className="glass-card" style={{
+                        textAlign: 'center',
+                        padding: '4rem 2rem',
+                    }}>
+                        <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>🔍</div>
+                        <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '0.5rem' }}>
+                            Aucun examen trouvé
+                        </h3>
+                        <p style={{ color: 'var(--gray-500)', fontSize: '0.9rem' }}>
+                            Essaye avec des filtres différents ou contacte un admin pour ajouter des examens.
+                        </p>
+                    </div>
+                ) : (
+                    <div style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
+                        gap: '1.25rem',
+                    }}>
+                        {exams.map((exam, idx) => (
+                            <Link
+                                key={exam.id}
+                                to={`/exams/${exam.id}`}
+                                style={{ textDecoration: 'none' }}
+                            >
+                                <div
+                                    className="glass-card"
+                                    style={{
+                                        padding: '1.5rem',
+                                        cursor: 'pointer',
+                                        animation: `slide-up ${0.3 + idx * 0.05}s ease-out`,
+                                    }}
+                                >
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+                                        <span style={{
+                                            fontSize: '1.75rem',
+                                            fontWeight: 900,
+                                            background: 'linear-gradient(135deg, var(--primary-600), var(--primary-800))',
+                                            WebkitBackgroundClip: 'text',
+                                            WebkitTextFillColor: 'transparent',
+                                        }}>
+                                            {exam.year}
+                                        </span>
+                                        <span className={`badge ${exam.session === 'PRINCIPALE' ? 'badge-blue' : 'badge-orange'}`}>
+                                            {exam.session === 'PRINCIPALE' ? 'Principale' : 'Contrôle'}
+                                        </span>
+                                    </div>
+
+                                    {exam.description && (
+                                        <p style={{ fontSize: '0.85rem', color: 'var(--gray-500)', marginBottom: '1rem', lineHeight: 1.5 }}>
+                                            {exam.description}
+                                        </p>
+                                    )}
+
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                        <span className="badge badge-gray">
+                                            {exam.exercise_count || 0} exercice{(exam.exercise_count || 0) > 1 ? 's' : ''}
+                                        </span>
+                                        <span style={{ fontSize: '0.8rem', color: 'var(--primary-600)', fontWeight: 600 }}>
+                                            Voir →
+                                        </span>
+                                    </div>
+                                </div>
+                            </Link>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
