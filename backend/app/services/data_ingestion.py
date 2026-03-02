@@ -85,8 +85,16 @@ def parse_bac_markdown(content: str, year: int, session: str = "PRINCIPALE") -> 
         # Build the record
         record_id = f"bac-{year}-{session.lower()}-ex{exercise_number}-{sub_question.lower()}"
         
-        # The text field is what gets embedded — combine question + answer
-        text = f"Exercice {exercise_number} {sub_question} — {topic}: {question_body[:600]} | Réponse: {answer_body[:600]}"
+        # The text field is what gets embedded — combine context, question, and answer cleanly
+        # Following @rag-engineer and @embedding-strategies: Avoid arbitrary truncation,
+        # preserve semantic meaning, and inject rich metadata into the embeddable string.
+        # Pinecone's serverless inference will handle passage prefixing automatically.
+        text = (
+            f"Thème: {topic}\n"
+            f"Concepts clés: {_extract_concepts(answer_body)}\n"
+            f"Question (Exercice {exercise_number} {sub_question}):\n{question_body.strip()}\n\n"
+            f"Réponse Officielle:\n{answer_body.strip()}"
+        )
 
         records.append({
             "_id": record_id,

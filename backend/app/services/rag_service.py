@@ -49,7 +49,7 @@ async def retrieve_official_answer(
         results = index.search(
             namespace=namespace,
             query={
-                "inputs": {"text": question_text[:500]},
+                "inputs": {"text": question_text.strip()},
                 "top_k": 3,
                 "filter": filter_dict,
             },
@@ -75,7 +75,7 @@ async def retrieve_official_answer(
         results = index.search(
             namespace=namespace,
             query={
-                "inputs": {"text": question_text[:500]},
+                "inputs": {"text": question_text.strip()},
                 "top_k": 1,
             },
         )
@@ -120,7 +120,7 @@ async def search_similar_exercises(
         results = index.search(
             namespace=namespace,
             query={
-                "inputs": {"text": question_text[:500]},
+                "inputs": {"text": question_text.strip()},
                 "top_k": top_k,
                 "filter": filter_dict if filter_dict else None,
             },
