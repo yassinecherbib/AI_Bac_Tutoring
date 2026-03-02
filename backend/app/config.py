@@ -11,8 +11,12 @@ class Settings(BaseSettings):
     SUPABASE_SERVICE_KEY: str
     SUPABASE_ANON_KEY: str
 
-    # Google AI
+    # Cerebras AI
     CEREBRAS_API_KEY: str
+
+    # Pinecone (RAG)
+    PINECONE_API_KEY: str
+    PINECONE_INDEX_HOST: str = "tunibac-exercises-kp8pckz.svc.aped-4627-b74a.pinecone.io"
 
     # JWT
     JWT_SECRET: str

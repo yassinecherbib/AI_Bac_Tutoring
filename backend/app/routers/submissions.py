@@ -24,16 +24,39 @@ async def submit_answer(
         raise NotFoundError("Exercice")
     exercise = exercise.data[0]
 
-    # 2. Fetch official correction
-    official = (
-        db.table("official_corrections")
-        .select("*")
-        .eq("exercise_id", data.exercise_id)
-        .execute()
+    # 2. Retrieve official answer via RAG (Pinecone) → Supabase fallback
+    from app.services.rag_service import retrieve_official_answer
+
+    # Get exam info for year/session
+    exam = db.table("exams").select("year, session").eq("id", exercise["exam_id"]).execute()
+    exam_data = exam.data[0] if exam.data else {}
+
+    rag_result = await retrieve_official_answer(
+        year=exam_data.get("year", 2019),
+        session=exam_data.get("session", "PRINCIPALE"),
+        exercise_number=exercise.get("exercise_number", 1),
+        question_text=exercise.get("question_text", ""),
     )
-    if not official.data:
-        raise NotFoundError("Correction officielle")
-    official = official.data[0]
+
+    if rag_result and rag_result.get("answer_text"):
+        # RAG found an answer — use it as the official correction source
+        official = {
+            "content": rag_result["answer_text"],
+            "key_concepts": [c.strip() for c in rag_result.get("key_concepts", "").split(",") if c.strip()],
+        }
+        print(f"[RAG] Using Pinecone answer ({rag_result['source']}, score={rag_result['score']:.3f})")
+    else:
+        # Fallback to Supabase official_corrections table
+        official_result = (
+            db.table("official_corrections")
+            .select("*")
+            .eq("exercise_id", data.exercise_id)
+            .execute()
+        )
+        if not official_result.data:
+            raise NotFoundError("Correction officielle")
+        official = official_result.data[0]
+        print("[RAG] Fallback to Supabase official_corrections")
 
     # 3. Create submission record
     submission_data = {
