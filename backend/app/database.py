@@ -71,7 +71,7 @@ class SupabaseTable:
         return self
 
     def execute(self) -> "SupabaseResponse":
-        with httpx.Client(timeout=30.0) as client:
+        with httpx.Client(timeout=60.0) as client:
             if self._method == "GET":
                 resp = client.get(self._url, headers=self._headers, params=self._params)
             elif self._method == "POST":

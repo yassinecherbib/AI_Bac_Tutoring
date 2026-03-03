@@ -3,14 +3,15 @@ import asyncio
 from cerebras.cloud.sdk import Cerebras
 
 from app.config import settings
-from app.prompts.prompt_builder import get_prompt_text, build_correction_prompt
+from app.prompts.prompt_builder import get_prompt_text, build_correction_prompt, get_amir_correction_system_prompt
 
 # Configure Cerebras client
 client = Cerebras(api_key=settings.CEREBRAS_API_KEY)
 
 # Load system prompts
-CORRECTION_SYSTEM_PROMPT = get_prompt_text("correction_system.txt")
-CHAT_SYSTEM_PROMPT = get_prompt_text("chat_system.txt")
+# Note: CORRECTION_SYSTEM_PROMPT is now built dynamically in generate_correction
+AMIR_BASE_PROMPT = get_prompt_text("amir_system.txt")
+CHAT_SYSTEM_PROMPT = get_prompt_text("amir_system.txt") # Reusing persona for chat
 
 # Cerebras Model (using a high-performance model)
 MODEL = "gpt-oss-120b"
@@ -44,6 +45,12 @@ async def generate_correction(
     else:
         max_tokens = 3000
 
+    # Build dynamic system prompt for Amir
+    system_prompt = get_amir_correction_system_prompt(
+        question=exercise["question_text"],
+        student_answer=student_answer
+    )
+
     # Simple retry loop for API errors
     for attempt in range(3):
         try:
@@ -51,11 +58,11 @@ async def generate_correction(
             response = client.chat.completions.create(
                 model=MODEL,
                 messages=[
-                    {"role": "system", "content": CORRECTION_SYSTEM_PROMPT},
+                    {"role": "system", "content": system_prompt},
                     {"role": "user", "content": prompt}
                 ],
                 max_completion_tokens=max_tokens,
-                temperature=0.3,
+                temperature=0.7, # Increased to match prompt recommendation for "warm and natural"
                 top_p=1,
                 response_format={"type": "json_object"}
             )
@@ -105,8 +112,12 @@ async def generate_chat_response(
         f"[FIN]"
     )
 
+    # Use Amir persona for chat, inject context variables if they exist in the base prompt
+    # Even if they are already in the history, we want the system instructions to be clean
+    system_prompt = AMIR_BASE_PROMPT.replace("{{QUESTION}}", exercise['question_text']).replace("{{STUDENT_ANSWER}}", "Se référer à l'historique de la conversation.")
+
     messages = [
-        {"role": "system", "content": CHAT_SYSTEM_PROMPT},
+        {"role": "system", "content": system_prompt},
         {"role": "system", "content": context}
     ]
 

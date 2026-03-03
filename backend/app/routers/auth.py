@@ -68,6 +68,7 @@ async def login(data: UserLogin, db=Depends(get_db)):
     result = db.table("users").select("*").eq("email", data.email).execute()
 
     if not result.data:
+        print(f"DEBUG: Login failed - User not found: {data.email}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Email ou mot de passe incorrect",
@@ -76,6 +77,7 @@ async def login(data: UserLogin, db=Depends(get_db)):
     user = result.data[0]
 
     if not verify_password(data.password, user["password_hash"]):
+        print(f"DEBUG: Login failed - Incorrect password for: {data.email}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Email ou mot de passe incorrect",

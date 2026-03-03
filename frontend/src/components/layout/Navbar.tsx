@@ -2,13 +2,49 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 
 export function Navbar() {
-    const { user, logout } = useAuthStore();
+    const { user, logout, isInitialized } = useAuthStore();
     const navigate = useNavigate();
 
     const handleLogout = () => {
         logout();
         navigate('/auth/login');
     };
+
+    if (!isInitialized) {
+        return (
+            <nav style={{
+                position: 'sticky',
+                top: 0,
+                zIndex: 50,
+                background: 'rgba(255,255,255,0.8)',
+                backdropFilter: 'blur(16px)',
+                borderBottom: '1px solid var(--gray-200)',
+                padding: '0 1.5rem',
+            }}>
+                <div style={{
+                    maxWidth: 1200,
+                    margin: '0 auto',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    height: '4rem',
+                }}>
+                    <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <span style={{ fontSize: '1.5rem' }}>🎓</span>
+                        <span style={{
+                            fontSize: '1.25rem',
+                            fontWeight: 800,
+                            background: 'linear-gradient(135deg, var(--primary-600), var(--primary-800))',
+                            WebkitBackgroundClip: 'text',
+                            WebkitTextFillColor: 'transparent',
+                        }}>
+                            TuniBAC AI
+                        </span>
+                    </Link>
+                </div>
+            </nav>
+        );
+    }
 
     return (
         <nav style={{

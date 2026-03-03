@@ -5,8 +5,43 @@ def get_prompt_text(filename: str) -> str:
     """Load a prompt template from the prompts directory."""
     prompts_dir = os.path.dirname(os.path.abspath(__file__))
     filepath = os.path.join(prompts_dir, filename)
+    if not os.path.exists(filepath):
+        # Fallback to current directory for safety if not in prompts/
+        filepath = os.path.join(os.getcwd(), filename)
     with open(filepath, "r", encoding="utf-8") as f:
         return f.read()
+
+
+def get_amir_correction_system_prompt(question: str, student_answer: str) -> str:
+    """Gets the Amir system prompt with context injected and JSON rules appended."""
+    base = get_prompt_text("amir_system.txt")
+    
+    # Inject variables
+    full_prompt = base.replace("{{QUESTION}}", question).replace("{{STUDENT_ANSWER}}", student_answer)
+    
+    # Append JSON enforcement (Required for the app to function)
+    json_rules = """
+---
+
+## CRITICAL: OUTPUT FORMAT
+
+You MUST always respond in VALID JSON ONLY. No preamble, no conversational text before or after the JSON block. Your response will be parsed directly by the application.
+
+Use exactly this structure:
+{
+  "stepCorrect":         "...", // Stage 1: Acknowledge effort specifically
+  "stepBreak":           "...", // Stage 2 & 3: Walking up the levels and Socratic gap surface
+  "stepWhyWrong":        "...", // Stage 4: Teaching the gap (Feynman/Scaffolding)
+  "stepPrinciple":       "...", // Stage 4: Anchor to a real-world analogy
+  "stepSolution":        "...", // Stage 5 & 6: Mastery check and corrected direction (Not a full solution)
+  "stepRecap":           "...", // Stage 7: The Landing and next steps
+  "detectedErrors":      [{"type": "logique|syntaxe|conceptuel|calcul|incomplet", "description": "..."}],
+  "missingConcepts":     ["..."],
+  "prerequisiteTopics":  ["..."],
+  "scoreEstimate":       0.0
+}
+"""
+    return full_prompt + json_rules
 
 
 def build_correction_prompt(
