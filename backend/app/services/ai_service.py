@@ -8,10 +8,7 @@ from app.prompts.prompt_builder import get_prompt_text, build_correction_prompt,
 # Configure Cerebras client
 client = Cerebras(api_key=settings.CEREBRAS_API_KEY)
 
-# Load system prompts
-# Note: CORRECTION_SYSTEM_PROMPT is now built dynamically in generate_correction
-AMIR_BASE_PROMPT = get_prompt_text("amir_system.txt")
-CHAT_SYSTEM_PROMPT = get_prompt_text("amir_system.txt") # Reusing persona for chat
+# Note: System prompts are now loaded dynamically in functions to ensure latest version
 
 # Cerebras Model (using a high-performance model)
 MODEL = "gpt-oss-120b"
@@ -114,7 +111,9 @@ async def generate_chat_response(
 
     # Use Amir persona for chat, inject context variables if they exist in the base prompt
     # Even if they are already in the history, we want the system instructions to be clean
-    system_prompt = AMIR_BASE_PROMPT.replace("{{QUESTION}}", exercise['question_text']).replace("{{STUDENT_ANSWER}}", "Se référer à l'historique de la conversation.")
+    # Load dynamically from disk
+    amir_base_prompt = get_prompt_text("amir_system.txt")
+    system_prompt = amir_base_prompt.replace("{{QUESTION}}", exercise['question_text']).replace("{{STUDENT_ANSWER}}", "Se référer à l'historique de la conversation.")
 
     messages = [
         {"role": "system", "content": system_prompt},
@@ -134,7 +133,7 @@ async def generate_chat_response(
                 model=MODEL,
                 messages=messages,
                 max_completion_tokens=800,  # Context-aware follow-up
-                temperature=0.5,
+                temperature=0.3,
                 top_p=0.9,
             )
             break
