@@ -62,7 +62,7 @@ async def generate_correction(
                     {"role": "user", "content": prompt}
                 ],
                 max_completion_tokens=min(max_tokens, 1200),
-                temperature=0.5, 
+                temperature=0.3, 
                 top_p=0.9,
                 response_format={"type": "json_object"}
             )

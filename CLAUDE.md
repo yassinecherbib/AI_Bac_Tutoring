@@ -4,6 +4,8 @@ Whenever you start a new conversation in this project, you MUST immediately run 
 
 ## Commands to run first:
 1. `/on-conversation-start` (triggers the workflow defined in `.agents/workflows/on-conversation-start.md`)
+2. `cd backend; .\venv\Scripts\Activate.ps1; uvicorn app.main:app --reload` (Backend with reload)
+3. `cd backend; .\venv\Scripts\Activate.ps1; python scripts/playground.py` (Prompt Playground)
 
 ## Project Context
 - **Name**: AI_Bac_Tutoring (TuniBAC AI)
