@@ -7,6 +7,7 @@ import { AuthPage } from './pages/AuthPage';
 import { ExamListPage } from './pages/ExamListPage';
 import { ExamDetailPage } from './pages/ExamDetailPage';
 import { ExercisePage } from './pages/ExercisePage';
+import { ExamPracticePage } from './pages/ExamPracticePage';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { useAuthStore } from './store/authStore';
 
@@ -33,6 +34,7 @@ function AppContent() {
         <Route path="/exams" element={<ExamListPage />} />
         <Route path="/exams/:examId" element={<ExamDetailPage />} />
         <Route path="/exercises/:exerciseId" element={<ExercisePage />} />
+        <Route path="/practice/:year" element={<ExamPracticePage />} />
         <Route path="/admin" element={<AdminDashboard />} />
       </Routes>
     </>

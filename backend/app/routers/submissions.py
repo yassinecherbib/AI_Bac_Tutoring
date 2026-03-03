@@ -1,3 +1,4 @@
+import re
 from fastapi import APIRouter, Depends
 
 from app.database import get_db
@@ -16,26 +17,59 @@ async def submit_answer(
     db=Depends(get_db),
 ):
     """Submit an answer for AI correction."""
-    # 1. Fetch exercise
-    exercise = (
-        db.table("exercises").select("*").eq("id", data.exercise_id).execute()
-    )
-    if not exercise.data:
-        raise NotFoundError("Exercice")
-    exercise = exercise.data[0]
+    is_practice = data.exercise_id.startswith("practice-")
+    exercise = None
+    official = None
+
+    if is_practice:
+        # For practice mode, we don't strictly need the exercise to be in the DB
+        # We'll try to find it, but fallback to metadata
+        result = (
+            db.table("exercises").select("*").eq("id", data.exercise_id).execute()
+        )
+        if result.data:
+            exercise = result.data[0]
+        else:
+            # Synthetic exercise object for RAG
+            exercise = {
+                "id": data.exercise_id,
+                "topic": "Informatique",
+                "question_text": "", # Provided context in data.answer_text
+                "exercise_number": 1, # Default
+                "exam_id": None
+            }
+            # Try to extract exercise number from ID (e.g., practice-ex2-q2 -> 2)
+            match = re.search(r'ex(\d+)', data.exercise_id)
+            if match:
+                exercise["exercise_number"] = int(match.group(1))
+            elif "probleme" in data.exercise_id:
+                exercise["exercise_number"] = 3
+    else:
+        # Regular flow: Exercise MUST exist in DB
+        result = (
+            db.table("exercises").select("*").eq("id", data.exercise_id).execute()
+        )
+        if not result.data:
+            raise NotFoundError("Exercice")
+        exercise = result.data[0]
 
     # 2. Retrieve official answer via RAG (Pinecone) → Supabase fallback
     from app.services.rag_service import retrieve_official_answer
 
-    # Get exam info for year/session
-    exam = db.table("exams").select("year, session").eq("id", exercise["exam_id"]).execute()
-    exam_data = exam.data[0] if exam.data else {}
+    # Get info for year/session (default to 2019 for practice)
+    year = 2019
+    session = "PRINCIPALE"
+    if exercise.get("exam_id"):
+        exam = db.table("exams").select("year, session").eq("id", exercise["exam_id"]).execute()
+        if exam.data:
+            year = exam.data[0].get("year", 2019)
+            session = exam.data[0].get("session", "PRINCIPALE")
 
     rag_result = await retrieve_official_answer(
-        year=exam_data.get("year", 2019),
-        session=exam_data.get("session", "PRINCIPALE"),
+        year=year,
+        session=session,
         exercise_number=exercise.get("exercise_number", 1),
-        question_text=exercise.get("question_text", ""),
+        question_text=data.answer_text, # Use submitted text containing context
     )
 
     if rag_result and rag_result.get("answer_text"):
@@ -54,11 +88,50 @@ async def submit_answer(
             .execute()
         )
         if not official_result.data:
-            raise NotFoundError("Correction officielle")
-        official = official_result.data[0]
-        print("[RAG] Fallback to Supabase official_corrections")
+            if is_practice:
+                official = {"content": "Correction indisponible pour cet exercice de pratique.", "key_concepts": []}
+            else:
+                raise NotFoundError("Correction officielle")
+        else:
+            official = official_result.data[0]
+            print("[RAG] Fallback to Supabase official_corrections")
 
-    # 3. Create submission record
+    # 3. Handle Practice Mode (Skip DB)
+    if is_practice:
+        try:
+            ai_result = await generate_correction(
+                exercise=exercise,
+                official_correction=official,
+                student_answer=data.answer_text,
+                lang=data.lang,
+            )
+            # Return synthetic response
+            from datetime import datetime
+            now = datetime.utcnow().isoformat()
+            return {
+                "submission_id": f"practice-{data.exercise_id}",
+                "status": "corrected",
+                "correction": {
+                    "id": f"corr-{data.exercise_id}",
+                    "submission_id": f"practice-{data.exercise_id}",
+                    "step_correct": ai_result["stepCorrect"],
+                    "step_break": ai_result["stepBreak"],
+                    "step_why_wrong": ai_result["stepWhyWrong"],
+                    "step_principle": ai_result["stepPrinciple"],
+                    "step_solution": ai_result["stepSolution"],
+                    "step_recap": ai_result["stepRecap"],
+                    "language": data.lang,
+                    "detected_errors": ai_result.get("detectedErrors"),
+                    "missing_concepts": ai_result.get("missingConcepts"),
+                    "prerequisite_topics": ai_result.get("prerequisiteTopics"),
+                    "score_estimate": ai_result.get("scoreEstimate"),
+                    "created_at": now
+                },
+            }
+        except Exception as e:
+            raise AIServiceError(f"Service IA indisponible (Pratique): {str(e)}")
+
+    # 4. Create submission record (Regular workflow)
     submission_data = {
         "user_id": current_user["id"],
         "exercise_id": data.exercise_id,
@@ -68,7 +141,7 @@ async def submit_answer(
     submission = db.table("submissions").insert(submission_data).execute()
     submission = submission.data[0]
 
-    # 4. Generate AI correction
+    # 5. Generate AI correction
     try:
         ai_result = await generate_correction(
             exercise=exercise,
@@ -83,7 +156,7 @@ async def submit_answer(
         ).execute()
         raise AIServiceError(f"Service IA indisponible: {str(e)}")
 
-    # 5. Store AI correction
+    # 6. Store AI correction
     correction_data = {
         "submission_id": submission["id"],
         "step_correct": ai_result["stepCorrect"],
@@ -104,7 +177,7 @@ async def submit_answer(
     correction = db.table("ai_corrections").insert(correction_data).execute()
     correction = correction.data[0]
 
-    # 6. Mark submission as corrected
+    # 7. Mark submission as corrected
     db.table("submissions").update({"status": "CORRECTED"}).eq(
         "id", submission["id"]
     ).execute()

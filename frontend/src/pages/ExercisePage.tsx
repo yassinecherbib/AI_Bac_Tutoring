@@ -7,14 +7,17 @@ import { useExerciseStore } from '../store/exerciseStore';
 import { useAuthStore } from '../store/authStore';
 import type { Exercise, AiCorrection, ChatMessage } from '../types';
 
-const STEP_CONFIG = [
-    { key: 'step_correct', label: 'Ce que vous avez bien fait', color: '#22c55e', bg: '#f0fdf4', icon: '✅' },
-    { key: 'step_break', label: 'Où le raisonnement casse', color: '#f97316', bg: '#fff7ed', icon: '⚠️' },
-    { key: 'step_why_wrong', label: "Pourquoi c'est incorrect", color: '#ef4444', bg: '#fef2f2', icon: '❌' },
-    { key: 'step_principle', label: 'Le principe correct', color: '#3b82f6', bg: '#eff6ff', icon: '📘' },
-    { key: 'step_solution', label: 'Solution complète', color: '#6366f1', bg: '#eef2ff', icon: '💡' },
-    { key: 'step_recap', label: 'Récapitulatif', color: '#7c3aed', bg: '#f5f3ff', icon: '📝' },
-] as const;
+/** Combine the 6 correction steps into one Amir response */
+function combineCorrectionToChat(c: AiCorrection): string {
+    return [
+        c.step_correct,
+        c.step_break,
+        c.step_why_wrong,
+        c.step_principle,
+        c.step_solution,
+        c.step_recap,
+    ].filter(Boolean).join('\n\n');
+}
 
 const CHAT_SUGGESTIONS = [
     "Je ne comprends pas l'étape 3",
@@ -247,7 +250,7 @@ export function ExercisePage() {
                 </div>
 
 
-                {/* Correction Panel */}
+                {/* Correction Panel — Direct Amir Chat */}
                 {correction && (
                     <div style={{ animation: 'slide-up 0.5s ease-out' }}>
                         {/* Score */}
@@ -266,67 +269,23 @@ export function ExercisePage() {
                             </div>
                         )}
 
-                        {/* 6-Step Correction */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1.5rem' }}>
-                            {STEP_CONFIG.map(({ key, label, color, bg, icon }, idx) => (
-                                <div
-                                    key={key}
-                                    className="glass-card"
-                                    style={{
-                                        padding: '1.25rem 1.5rem',
-                                        borderLeft: `4px solid ${color}`,
-                                        animation: `slide-up ${0.3 + idx * 0.08}s ease-out`,
-                                    }}
-                                >
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                                        <span style={{
-                                            width: 28,
-                                            height: 28,
-                                            borderRadius: '50%',
-                                            background: bg,
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            fontSize: '0.8rem',
-                                        }}>
-                                            {icon}
-                                        </span>
-                                        <h3 style={{ fontSize: '0.9rem', fontWeight: 700, color }}>
-                                            Étape {idx + 1} — {label}
-                                        </h3>
-                                    </div>
-                                    <p style={{ fontSize: '0.9rem', lineHeight: 1.7, color: 'var(--gray-700)', whiteSpace: 'pre-wrap' }}>
-                                        {(correction as any)[key]}
-                                    </p>
-                                </div>
-                            ))}
+                        {/* Amir's Direct Response (replaces 6-step bars) */}
+                        <div className="glass-card" style={{ padding: '1.5rem 2rem', marginBottom: '1.5rem' }}>
+                            <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                🤖 Réponse d'Amir
+                            </h3>
+                            <div style={{
+                                padding: '1.25rem 1.5rem',
+                                borderRadius: 'var(--radius-lg)',
+                                background: 'var(--gray-100)',
+                                fontSize: '0.9rem',
+                                lineHeight: 1.8,
+                                color: 'var(--gray-800)',
+                                whiteSpace: 'pre-wrap',
+                            }}>
+                                {combineCorrectionToChat(correction)}
+                            </div>
                         </div>
-
-                        {/* Detected Errors */}
-                        {correction.detected_errors && correction.detected_errors.length > 0 && (
-                            <div style={{ marginBottom: '1rem', display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--gray-600)', marginRight: '0.25rem' }}>
-                                    Erreurs détectées:
-                                </span>
-                                {correction.detected_errors.map((err, i) => (
-                                    <span key={i} className="badge badge-red">
-                                        {err.type}: {err.description}
-                                    </span>
-                                ))}
-                            </div>
-                        )}
-
-                        {/* Missing Concepts */}
-                        {correction.missing_concepts && correction.missing_concepts.length > 0 && (
-                            <div style={{ marginBottom: '1.5rem', display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--gray-600)', marginRight: '0.25rem' }}>
-                                    Concepts manquants:
-                                </span>
-                                {correction.missing_concepts.map((c, i) => (
-                                    <span key={i} className="badge badge-yellow">{c}</span>
-                                ))}
-                            </div>
-                        )}
 
                         {/* Follow-Up Chat */}
                         <div className="glass-card" style={{ padding: '1.5rem 2rem' }}>

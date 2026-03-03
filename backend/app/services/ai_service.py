@@ -27,11 +27,11 @@ async def generate_correction(
     Generate a structured 6-step AI correction using Cerebras.
     """
     prompt = build_correction_prompt(
-        question_text=exercise["question_text"],
+        question_text=exercise.get("question_text", ""),
         official_correction=official_correction["content"][:2400],
         student_answer=student_answer,
-        topic=exercise["topic"],
-        max_points=exercise["max_points"],
+        topic=exercise.get("topic", "Informatique"),
+        max_points=exercise.get("max_points", 5),
         key_concepts=official_correction.get("key_concepts") or [],
         lang=lang,
     )

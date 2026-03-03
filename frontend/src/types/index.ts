@@ -114,3 +114,31 @@ export interface ChatMessage {
     content: string;
     created_at: string;
 }
+
+// ========== Practice Questions ==========
+
+export type QuestionType = 'vrai_faux' | 'fill_table' | 'text' | 'code';
+
+export interface PracticeOption {
+    id: string;
+    label: string;
+    /** Pre-rendered HTML content for complex formatting (tables, code blocks) */
+    contentHtml?: string;
+}
+
+export interface PracticeQuestion {
+    id: string;
+    exerciseLabel: string; // e.g. "Exercice 1"
+    questionLabel: string; // e.g. "Question 1a"
+    type: QuestionType;
+    /** The question prompt, may contain markdown/code */
+    questionText: string;
+    /** Optional code block shown above the question */
+    codeBlock?: string;
+    /** For vrai_faux: list of propositions the user marks V or F */
+    options?: PracticeOption[];
+    /** Correct answers keyed by option id: 'V' or 'F', or the correct text */
+    correctAnswers?: Record<string, string>;
+    /** Points for this question */
+    points?: number;
+}
