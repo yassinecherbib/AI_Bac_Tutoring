@@ -143,6 +143,8 @@ export function ExamPracticePage() {
     const [chatMessages, setChatMessages] = useState<Record<string, ChatMessage[]>>({});
     const [submitting, setSubmitting] = useState(false);
     const [submitted, setSubmitted] = useState<Set<string>>(new Set());
+    const [chatInput, setChatInput] = useState<Record<string, string>>({});
+    const [sendingChat, setSendingChat] = useState<Record<string, boolean>>({});
 
     /* ─── Derived ─── */
     const activeQuestions = useMemo(
@@ -275,6 +277,62 @@ export function ExamPracticePage() {
     const goNext = () => setCurrentIdx((i) => Math.min(i + 1, activeQuestions.length - 1));
     const goPrev = () => setCurrentIdx((i) => Math.max(i - 1, 0));
     const startPractice = () => { setShowSelector(false); setCurrentIdx(0); };
+
+    /* ─── Follow-up Chat ─── */
+    const handleSendChat = async (qId: string) => {
+        const text = (chatInput[qId] || '').trim();
+        if (!text || !currentQ) return;
+
+        // Add user message immediately
+        const userMsg: ChatMessage = {
+            id: `user-${Date.now()}`,
+            correction_id: 'practice-' + currentQ.id,
+            user_id: user?.id || 'guest',
+            role: 'USER',
+            content: text,
+            created_at: new Date().toISOString(),
+        };
+
+        setChatMessages(prev => ({
+            ...prev,
+            [qId]: [...(prev[qId] || []), userMsg],
+        }));
+        setChatInput(prev => ({ ...prev, [qId]: '' }));
+        setSendingChat(prev => ({ ...prev, [qId]: true }));
+
+        try {
+            // For practice mode, we use the submission flow as a temporary chat implementation
+            // passing history for context
+            const historyText = (chatMessages[qId] || []).map(m => `${m.role}: ${m.content}`).join('\n');
+            const result = await submissionsApi.submit({
+                exercise_id: 'practice-' + currentQ.id,
+                answer_text: `[CHATTING WITH AMIR]\nCONVERSION HISTORY:\n${historyText}\n\nLATEST USER QUESTION: ${text}`,
+                lang,
+            });
+
+            const c = result.correction;
+            const combined = [c.step_correct, c.step_break, c.step_why_wrong, c.step_principle, c.step_solution, c.step_recap]
+                .filter(Boolean).join('\n\n');
+
+            const amirMsg: ChatMessage = {
+                id: `amir-${Date.now()}`,
+                correction_id: c.id || '',
+                user_id: 'amir',
+                role: 'ASSISTANT',
+                content: combined || "Je continue à t'aider...",
+                created_at: new Date().toISOString(),
+            };
+
+            setChatMessages(prev => ({
+                ...prev,
+                [qId]: [...(prev[qId] || []), amirMsg],
+            }));
+        } catch (err) {
+            console.error('Chat error:', err);
+        } finally {
+            setSendingChat(prev => ({ ...prev, [qId]: false }));
+        }
+    };
 
     /* ═══════════════════════════════════
        QUESTION SELECTOR VIEW
@@ -638,29 +696,69 @@ export function ExamPracticePage() {
                     </div>
                 </div>
 
-                {/* ─── Amir Chat Response (always appears after submit) ─── */}
+                {/* ─── Amir Chat Response (Interactive) ─── */}
                 {qMessages.length > 0 && (
                     <div className="glass-card" style={{ padding: '1.5rem 2rem', marginBottom: '1.5rem', animation: 'slide-up 0.4s ease-out' }}>
-                        <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                             🤖 Amir
                         </h3>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                            {qMessages.map((msg) => (
-                                <div
-                                    key={msg.id}
-                                    style={{
-                                        padding: '1.25rem 1.5rem',
-                                        borderRadius: 'var(--radius-lg)',
-                                        background: checkResult?.isFullyCorrect ? '#f0fdf4' : 'var(--gray-100)',
-                                        borderLeft: checkResult?.isFullyCorrect ? '4px solid #22c55e' : '4px solid var(--primary-300)',
-                                        fontSize: '0.9rem', lineHeight: 1.8,
-                                        color: 'var(--gray-800)',
-                                        whiteSpace: 'pre-wrap',
-                                    }}
-                                >
-                                    {msg.content}
+
+                        {/* Message History */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1.5rem' }}>
+                            {qMessages.map((msg) => {
+                                const isAmir = msg.role === 'ASSISTANT';
+                                return (
+                                    <div
+                                        key={msg.id}
+                                        style={{
+                                            alignSelf: isAmir ? 'flex-start' : 'flex-end',
+                                            maxWidth: '85%',
+                                            padding: '1rem 1.25rem',
+                                            borderRadius: isAmir ? '0 1.5rem 1.5rem 1.5rem' : '1.5rem 1.5rem 0 1.5rem',
+                                            background: isAmir
+                                                ? (checkResult?.isFullyCorrect && qMessages.length === 1 ? '#f0fdf4' : 'var(--gray-100)')
+                                                : 'var(--primary-600)',
+                                            color: isAmir ? 'var(--gray-800)' : 'white',
+                                            borderLeft: isAmir ? `4px solid ${checkResult?.isFullyCorrect ? '#22c55e' : 'var(--primary-400)'}` : 'none',
+                                            fontSize: '0.9rem',
+                                            lineHeight: 1.6,
+                                            whiteSpace: 'pre-wrap',
+                                            boxShadow: isAmir ? 'none' : '0 4px 12px rgba(37, 99, 235, 0.2)',
+                                        }}
+                                    >
+                                        {msg.content}
+                                    </div>
+                                );
+                            })}
+
+                            {sendingChat[currentQ.id] && (
+                                <div style={{ alignSelf: 'flex-start', padding: '0.75rem 1.25rem', background: 'var(--gray-50)', borderRadius: '0 1rem 1rem 1rem', fontSize: '0.85rem' }}>
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                        <span className="spinner" style={{ width: 14, height: 14 }} /> Amir répond...
+                                    </span>
                                 </div>
-                            ))}
+                            )}
+                        </div>
+
+                        {/* Follow-up Input */}
+                        <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1rem', borderTop: '1px solid var(--gray-100)', paddingTop: '1.25rem' }}>
+                            <input
+                                type="text"
+                                value={chatInput[currentQ.id] || ''}
+                                onChange={(e) => setChatInput(prev => ({ ...prev, [currentQ.id]: e.target.value }))}
+                                onKeyDown={(e) => e.key === 'Enter' && handleSendChat(currentQ.id)}
+                                placeholder="Pose une question à Amir..."
+                                className="input-field"
+                                style={{ borderRadius: '999px', padding: '0.6rem 1.25rem' }}
+                            />
+                            <button
+                                onClick={() => handleSendChat(currentQ.id)}
+                                disabled={sendingChat[currentQ.id] || !(chatInput[currentQ.id] || '').trim()}
+                                className="btn btn-primary"
+                                style={{ borderRadius: '999px', padding: '0 1.5rem', minWidth: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                            >
+                                <span style={{ fontSize: '1.2rem', transform: 'translateY(-1px)' }}>↗</span>
+                            </button>
                         </div>
                     </div>
                 )}

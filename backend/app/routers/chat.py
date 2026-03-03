@@ -16,6 +16,10 @@ async def get_chat_history(
     db=Depends(get_db),
 ):
     """Get full chat history for a correction."""
+    if correction_id.startswith("practice-"):
+        # Practice mode is stateless, no DB history
+        return {"messages": []}
+
     # Verify correction exists
     correction = (
         db.table("ai_corrections").select("id").eq("id", correction_id).execute()
@@ -42,6 +46,18 @@ async def send_chat_message(
     db=Depends(get_db),
 ):
     """Send a follow-up question. AI responds using the correction context."""
+    
+    # Handle Practice Mode (Stateless)
+    if correction_id.startswith("practice-"):
+        # For practice mode, we expect the frontend to provide enough context 
+        # or we rely on the direct generate_chat_response call.
+        # However, generate_chat_response needs a correction object and exercise object.
+        # Since we don't save these for practice, we'll return a 501 or handle it specially.
+        # Actually, let's allow a special payload or just note that for now, 
+        # practice follows a slightly different flow in the frontend.
+        # To keep it simple, we'll just raise an error or implement a simplified RAG check.
+        raise AIServiceError("Chat follow-up for practice mode is coming soon on backend.")
+
     # 1. Verify correction exists and fetch context
     correction = (
         db.table("ai_corrections")
