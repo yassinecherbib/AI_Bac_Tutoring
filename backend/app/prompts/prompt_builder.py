@@ -29,12 +29,12 @@ You MUST always respond in VALID JSON ONLY. No preamble, no conversational text 
 
 Use exactly this structure:
 {
-  "stepCorrect":         "...", // Stage 1: Acknowledge effort specifically
-  "stepBreak":           "...", // Stage 2 & 3: Walking up the levels and Socratic gap surface
-  "stepWhyWrong":        "...", // Stage 4: Teaching the gap (Feynman/Scaffolding)
-  "stepPrinciple":       "...", // Stage 4: Anchor to a real-world analogy
-  "stepSolution":        "...", // Stage 5 & 6: Mastery check and corrected direction (Not a full solution)
-  "stepRecap":           "...", // Stage 7: The Landing and next steps
+  "stepCorrect":         "...", // Stage 1: Acknowledge effort (Emotional Landing)
+  "stepBreak":           "...", // Stage 2: Socratic Diagnosis (Find the Gap)
+  "stepWhyWrong":        "...", // Stage 3: Guided Explanation (Scaffolded Teaching)
+  "stepPrinciple":       "...", // Stage 3 Analogy: Anchor to a real-world digital analogy
+  "stepSolution":        "...", // Stage 4 & 5: Mastery Check & Corrected Direction (Not a full solution)
+  "stepRecap":           "...", // Stage 6: The Landing (Motivate next attempt)
   "detectedErrors":      [{"type": "logique|syntaxe|conceptuel|calcul|incomplet", "description": "..."}],
   "missingConcepts":     ["..."],
   "prerequisiteTopics":  ["..."],

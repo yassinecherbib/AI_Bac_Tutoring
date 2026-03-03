@@ -61,9 +61,9 @@ async def generate_correction(
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": prompt}
                 ],
-                max_completion_tokens=max_tokens,
-                temperature=0.7, # Increased to match prompt recommendation for "warm and natural"
-                top_p=1,
+                max_completion_tokens=min(max_tokens, 1200),
+                temperature=0.5, 
+                top_p=0.9,
                 response_format={"type": "json_object"}
             )
             break
@@ -133,9 +133,9 @@ async def generate_chat_response(
             response = client.chat.completions.create(
                 model=MODEL,
                 messages=messages,
-                max_completion_tokens=400,  # Short question followup
-                temperature=0.3,
-                top_p=1,
+                max_completion_tokens=800,  # Context-aware follow-up
+                temperature=0.5,
+                top_p=0.9,
             )
             break
         except Exception as e:
