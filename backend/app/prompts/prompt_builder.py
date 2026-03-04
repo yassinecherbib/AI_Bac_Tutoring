@@ -19,6 +19,11 @@ def get_amir_correction_system_prompt(question: str, student_answer: str) -> str
     # Inject variables
     full_prompt = base.replace("{{QUESTION}}", question).replace("{{STUDENT_ANSWER}}", student_answer)
     
+    # CRITICAL: For JSON mode, we must REMOVE the mandatory <thought> tag rule 
+    # to avoid invalid JSON being returned.
+    full_prompt = full_prompt.replace("reason silently inside `<thought>` tags", "reason internally but output ONLY JSON")
+    full_prompt = full_prompt.replace("The `<thought>` block is never shown to the student. It is your scratchpad only.", "")
+    
     # Append JSON enforcement (Required for the app to function)
     json_rules = """
 ---
@@ -42,6 +47,41 @@ Use exactly this structure:
 }
 """
     return full_prompt + json_rules
+
+
+# --- State Machine Prompt Loader ---
+
+# Maps state names to their prompt files
+STATE_PROMPT_FILES = {
+    "AWAITING_FIRST_RESPONSE": "prompt_a_first_response.txt",
+    "FOLLOWING_UP": "prompt_b_follow_up.txt",
+    "RESET_TO_FOUNDATIONS": "prompt_c_reset.txt",
+}
+
+# Maps state names to their max_tokens — Lowered to force brevity
+STATE_MAX_TOKENS = {
+    "AWAITING_FIRST_RESPONSE": 80,   # Was 120
+    "FOLLOWING_UP": 250,            # Was 300
+    "RESET_TO_FOUNDATIONS": 60,     # Was 100
+}
+
+
+def get_chat_prompt(state: str, question: str, student_answer: str) -> str:
+    """
+    Load the correct prompt file for the current chat state
+    and inject {{QUESTION}} / {{STUDENT_ANSWER}} variables.
+    """
+    filename = STATE_PROMPT_FILES.get(state)
+    if not filename:
+        raise ValueError(f"Unknown chat state: {state}")
+    
+    base = get_prompt_text(filename)
+    return base.replace("{{QUESTION}}", question).replace("{{STUDENT_ANSWER}}", student_answer)
+
+
+def get_max_tokens_for_state(state: str) -> int:
+    """Return the token cap for a given chat state."""
+    return STATE_MAX_TOKENS.get(state, 300)
 
 
 def build_correction_prompt(
