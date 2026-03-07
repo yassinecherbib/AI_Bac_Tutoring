@@ -6,40 +6,56 @@ def get_prompt_text(filename: str) -> str:
     prompts_dir = os.path.dirname(os.path.abspath(__file__))
     filepath = os.path.join(prompts_dir, filename)
     if not os.path.exists(filepath):
-        # Fallback to current directory for safety if not in prompts/
         filepath = os.path.join(os.getcwd(), filename)
     with open(filepath, "r", encoding="utf-8") as f:
         return f.read()
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# SINGLE PROMPT FILE: amir_system.txt
+# Edit that file to change Amir's persona. It is read fresh on every request.
+# Two variables are injected at runtime:
+#   {{QUESTION}}       → the exercise text shown to the student
+#   {{STUDENT_ANSWER}} → exactly what the student typed
+# ─────────────────────────────────────────────────────────────────────────────
+
+SYSTEM_PROMPT_FILE = "test_prompt.md"
+
+
+def get_chat_prompt(question: str, student_answer: str) -> str:
+    """
+    Load test_prompt.md and inject question/answer variables.
+    Used by the CHAT follow-up endpoint.
+    """
+    base = get_prompt_text(SYSTEM_PROMPT_FILE)
+    return base.replace("{{QUESTION}}", question).replace("{{STUDENT_ANSWER}}", student_answer)
+
+
 def get_amir_correction_system_prompt(question: str, student_answer: str) -> str:
-    """Gets the Amir system prompt with context injected and JSON rules appended."""
-    base = get_prompt_text("amir_system.txt")
-    
-    # Inject variables
+    """
+    Load test_prompt.md, inject variables, and append JSON output rules.
+    Used by the CORRECTION engine (initial card — must return valid JSON).
+    Do NOT remove the JSON block; the app parses it directly.
+    """
+    base = get_prompt_text(SYSTEM_PROMPT_FILE)
     full_prompt = base.replace("{{QUESTION}}", question).replace("{{STUDENT_ANSWER}}", student_answer)
-    
-    # CRITICAL: For JSON mode, we must REMOVE the mandatory <thought> tag rule 
-    # to avoid invalid JSON being returned.
-    full_prompt = full_prompt.replace("reason silently inside `<thought>` tags", "reason internally but output ONLY JSON")
-    full_prompt = full_prompt.replace("The `<thought>` block is never shown to the student. It is your scratchpad only.", "")
-    
-    # Append JSON enforcement (Required for the app to function)
+
+    # Enforce JSON-only output for the correction card
     json_rules = """
+
 ---
 
 ## CRITICAL: OUTPUT FORMAT
 
-You MUST always respond in VALID JSON ONLY. No preamble, no conversational text before or after the JSON block. Your response will be parsed directly by the application.
+You MUST respond in VALID JSON ONLY. No text before or after the JSON block.
 
-Use exactly this structure:
 {
-  "stepCorrect":         "...", // Stage 1: Acknowledge effort (Emotional Landing)
-  "stepBreak":           "...", // Stage 2: Socratic Diagnosis (Find the Gap)
-  "stepWhyWrong":        "...", // Stage 3: Guided Explanation (Scaffolded Teaching)
-  "stepPrinciple":       "...", // Stage 3 Analogy: Anchor to a real-world digital analogy
-  "stepSolution":        "...", // Stage 4 & 5: Mastery Check & Corrected Direction (Not a full solution)
-  "stepRecap":           "...", // Stage 6: The Landing (Motivate next attempt)
+  "stepCorrect":         "...",
+  "stepBreak":           "...",
+  "stepWhyWrong":        "...",
+  "stepPrinciple":       "...",
+  "stepSolution":        "...",
+  "stepRecap":           "...",
   "detectedErrors":      [{"type": "logique|syntaxe|conceptuel|calcul|incomplet", "description": "..."}],
   "missingConcepts":     ["..."],
   "prerequisiteTopics":  ["..."],
@@ -49,39 +65,9 @@ Use exactly this structure:
     return full_prompt + json_rules
 
 
-# --- State Machine Prompt Loader ---
-
-# Maps state names to their prompt files
-STATE_PROMPT_FILES = {
-    "AWAITING_FIRST_RESPONSE": "prompt_a_first_response.txt",
-    "FOLLOWING_UP": "prompt_b_follow_up.txt",
-    "RESET_TO_FOUNDATIONS": "prompt_c_reset.txt",
-}
-
-# Maps state names to their max_tokens — Lowered to force brevity
-STATE_MAX_TOKENS = {
-    "AWAITING_FIRST_RESPONSE": 80,   # Was 120
-    "FOLLOWING_UP": 250,            # Was 300
-    "RESET_TO_FOUNDATIONS": 60,     # Was 100
-}
-
-
-def get_chat_prompt(state: str, question: str, student_answer: str) -> str:
-    """
-    Load the correct prompt file for the current chat state
-    and inject {{QUESTION}} / {{STUDENT_ANSWER}} variables.
-    """
-    filename = STATE_PROMPT_FILES.get(state)
-    if not filename:
-        raise ValueError(f"Unknown chat state: {state}")
-    
-    base = get_prompt_text(filename)
-    return base.replace("{{QUESTION}}", question).replace("{{STUDENT_ANSWER}}", student_answer)
-
-
 def get_max_tokens_for_state(state: str) -> int:
-    """Return the token cap for a given chat state."""
-    return STATE_MAX_TOKENS.get(state, 300)
+    """Flat token cap — state machine removed."""
+    return 400
 
 
 def build_correction_prompt(

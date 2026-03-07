@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 
 from app.database import get_db
 from app.schemas.submission import SubmissionCreate
-from app.services.ai_service import generate_correction
+from app.services.ai_service import generate_response
 from app.utils.auth import get_current_user
 from app.utils.exceptions import NotFoundError, AIServiceError
 
@@ -99,13 +99,10 @@ async def submit_answer(
     # 3. Handle Practice Mode (Skip DB)
     if is_practice:
         try:
-            ai_result = await generate_correction(
-                exercise=exercise,
-                official_correction=official,
-                student_answer=data.answer_text,
-                lang=data.lang,
+            ai_text = await generate_chat_response(
+                question=exercise.get("question_text", ""),
+                student_message=data.answer_text,
             )
-            # Return synthetic response
             from datetime import datetime
             now = datetime.utcnow().isoformat()
             return {
@@ -114,17 +111,17 @@ async def submit_answer(
                 "correction": {
                     "id": f"corr-{data.exercise_id}",
                     "submission_id": f"practice-{data.exercise_id}",
-                    "step_correct": ai_result["stepCorrect"],
-                    "step_break": ai_result["stepBreak"],
-                    "step_why_wrong": ai_result["stepWhyWrong"],
-                    "step_principle": ai_result["stepPrinciple"],
-                    "step_solution": ai_result["stepSolution"],
-                    "step_recap": ai_result["stepRecap"],
+                    "step_correct": ai_text,
+                    "step_break": "",
+                    "step_why_wrong": "",
+                    "step_principle": "",
+                    "step_solution": "",
+                    "step_recap": "",
                     "language": data.lang,
-                    "detected_errors": ai_result.get("detectedErrors"),
-                    "missing_concepts": ai_result.get("missingConcepts"),
-                    "prerequisite_topics": ai_result.get("prerequisiteTopics"),
-                    "score_estimate": ai_result.get("scoreEstimate"),
+                    "detected_errors": [],
+                    "missing_concepts": [],
+                    "prerequisite_topics": [],
+                    "score_estimate": None,
                     "created_at": now
                 },
             }
@@ -141,41 +138,37 @@ async def submit_answer(
     submission = db.table("submissions").insert(submission_data).execute()
     submission = submission.data[0]
 
-    # 5. Generate AI correction
+    # 5. Generate AI response (Structured Correction)
     try:
-        ai_result = await generate_correction(
+        correction_result = await generate_correction(
             exercise=exercise,
-            official_correction=official,
+            official=official,
             student_answer=data.answer_text,
-            lang=data.lang,
         )
     except Exception as e:
-        # Mark submission as failed
         db.table("submissions").update({"status": "FAILED"}).eq(
             "id", submission["id"]
         ).execute()
         raise AIServiceError(f"Service IA indisponible: {str(e)}")
 
-    # 6. Store AI correction
+    # 6. Store AI response
     correction_data = {
         "submission_id": submission["id"],
-        "step_correct": ai_result["stepCorrect"],
-        "step_break": ai_result["stepBreak"],
-        "step_why_wrong": ai_result["stepWhyWrong"],
-        "step_principle": ai_result["stepPrinciple"],
-        "step_solution": ai_result["stepSolution"],
-        "step_recap": ai_result["stepRecap"],
+        "step_correct": correction_result.get("stepCorrect", ""),
+        "step_break": correction_result.get("stepBreak", ""),
+        "step_why_wrong": correction_result.get("stepWhyWrong", ""),
+        "step_principle": correction_result.get("stepPrinciple", ""),
+        "step_solution": correction_result.get("stepSolution", ""),
+        "step_recap": correction_result.get("stepRecap", ""),
         "language": data.lang,
-        "detected_errors": ai_result.get("detectedErrors"),
-        "missing_concepts": ai_result.get("missingConcepts"),
-        "prerequisite_topics": ai_result.get("prerequisiteTopics"),
-        "score_estimate": ai_result.get("scoreEstimate"),
-        "raw_ai_response": ai_result.get("rawAiResponse"),
-        "tokens_used": ai_result.get("tokensUsed"),
-        "model_used": ai_result.get("modelUsed"),
+        "detected_errors": correction_result.get("detectedErrors", []),
+        "missing_concepts": correction_result.get("missingConcepts", []),
+        "prerequisite_topics": correction_result.get("prerequisiteTopics", []),
+        "score_estimate": correction_result.get("scoreEstimate"),
+        "model_used": "llama3.1-8b",
     }
-    correction = db.table("ai_corrections").insert(correction_data).execute()
-    correction = correction.data[0]
+    correction_db = db.table("ai_corrections").insert(correction_data).execute()
+    correction_db = correction_db.data[0]
 
     # 7. Mark submission as corrected
     db.table("submissions").update({"status": "CORRECTED"}).eq(
@@ -185,7 +178,7 @@ async def submit_answer(
     return {
         "submission_id": submission["id"],
         "status": "corrected",
-        "correction": correction,
+        "correction": correction_db,
     }
 
 

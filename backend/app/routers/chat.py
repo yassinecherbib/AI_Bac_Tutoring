@@ -93,11 +93,9 @@ async def send_chat_message(
     # 4. Generate AI response
     try:
         ai_response = await generate_chat_response(
-            correction=correction,
-            exercise=exercise,
+            question=exercise.get("question_text", ""),
+            student_message=data.content,
             chat_history=history.data,
-            new_message=data.content,
-            lang=correction.get("language", "FR"),
         )
     except Exception as e:
         raise AIServiceError(f"Service IA indisponible: {str(e)}")
