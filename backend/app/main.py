@@ -33,7 +33,7 @@ def create_app() -> FastAPI:
     )
 
     # Register routers
-    from app.routers import auth, exams, exercises, submissions, corrections, chat, admin
+    from app.routers import auth, exams, exercises, submissions, corrections, chat, admin, analytics
 
     app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
     app.include_router(exams.router, prefix="/api/v1/exams", tags=["Exams"])
@@ -42,6 +42,7 @@ def create_app() -> FastAPI:
     app.include_router(corrections.router, prefix="/api/v1/corrections", tags=["Corrections"])
     app.include_router(chat.router, prefix="/api/v1/chat", tags=["Chat"])
     app.include_router(admin.router, prefix="/api/v1/admin", tags=["Admin — RAG"])
+    app.include_router(analytics.router, prefix="/api/v1/analytics", tags=["Analytics"])
 
     @app.get("/", tags=["Health"])
     async def health_check():

@@ -1,6 +1,109 @@
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 
+interface FeatureCard {
+    icon: string;
+    title: string;
+    desc: string;
+    color: string;
+    to: string | null;
+}
+
+const FEATURES: FeatureCard[] = [
+    {
+        icon: '🧠',
+        title: 'Correction IA structurée',
+        desc: 'Chaque réponse est analysée en 6 étapes pédagogiques — de ce que tu as bien fait à la solution complète.',
+        color: 'var(--primary-100)',
+        to: null,
+    },
+    {
+        icon: '💬',
+        title: 'Chat de suivi',
+        desc: "Pose des questions sur ta correction. L'IA réexplique avec des exemples adaptés, comme un vrai professeur.",
+        color: 'var(--success-100)',
+        to: null,
+    },
+    {
+        icon: '📊',
+        title: 'Banque de questions',
+        desc: "15 ans d'examens BAC Informatique — filtrés par année, sujet et session.",
+        color: 'var(--warning-100)',
+        to: '/exams',
+    },
+    {
+        icon: '🇹🇳',
+        title: 'Mode Darija (bêta)',
+        desc: 'Reçois tes corrections en Darija tunisienne pour mieux comprendre les concepts.',
+        color: '#fce7f3',
+        to: null,
+    },
+    {
+        icon: '🧩',
+        title: 'Analyse des lacunes',
+        desc: 'Visualise les concepts que tu rates le plus souvent — avec un classement personnalisé pour cibler tes révisions.',
+        color: 'var(--primary-50)',
+        to: '/concept-gaps',
+    },
+];
+
+function FeatureCardItem({ feature }: { feature: FeatureCard }) {
+    const inner = (
+        <div
+            className="glass-card"
+            style={{
+                padding: '2rem',
+                cursor: feature.to ? 'pointer' : 'default',
+                transition: 'transform 0.2s ease, box-shadow 0.2s ease',
+                textDecoration: 'none',
+                display: 'block',
+            }}
+            onMouseEnter={feature.to ? (e) => {
+                (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-3px)';
+                (e.currentTarget as HTMLDivElement).style.boxShadow = 'var(--shadow-lg)';
+            } : undefined}
+            onMouseLeave={feature.to ? (e) => {
+                (e.currentTarget as HTMLDivElement).style.transform = '';
+                (e.currentTarget as HTMLDivElement).style.boxShadow = '';
+            } : undefined}
+        >
+            <div style={{
+                width: 56,
+                height: 56,
+                borderRadius: 'var(--radius-lg)',
+                background: feature.color,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '1.5rem',
+                marginBottom: '1rem',
+            }}>
+                {feature.icon}
+            </div>
+            <h3 style={{ fontSize: '1.125rem', fontWeight: 700, marginBottom: '0.5rem' }}>
+                {feature.title}
+                {feature.to && (
+                    <span style={{ marginLeft: '0.4rem', fontSize: '0.75rem', color: 'var(--primary-500)', fontWeight: 600 }}>
+                        →
+                    </span>
+                )}
+            </h3>
+            <p style={{ fontSize: '0.875rem', color: 'var(--gray-500)', lineHeight: 1.6 }}>
+                {feature.desc}
+            </p>
+        </div>
+    );
+
+    if (feature.to) {
+        return (
+            <Link to={feature.to} style={{ textDecoration: 'none' }}>
+                {inner}
+            </Link>
+        );
+    }
+    return inner;
+}
+
 export function HomePage() {
     const { user } = useAuthStore();
 
@@ -64,53 +167,8 @@ export function HomePage() {
                     gap: '1.5rem',
                     padding: '2rem 0 4rem',
                 }}>
-                    {[
-                        {
-                            icon: '🧠',
-                            title: 'Correction IA structurée',
-                            desc: 'Chaque réponse est analysée en 6 étapes pédagogiques — de ce que tu as bien fait à la solution complète.',
-                            color: 'var(--primary-100)',
-                        },
-                        {
-                            icon: '💬',
-                            title: 'Chat de suivi',
-                            desc: "Pose des questions sur ta correction. L'IA réexplique avec des exemples adaptés, comme un vrai professeur.",
-                            color: 'var(--success-100)',
-                        },
-                        {
-                            icon: '📊',
-                            title: 'Banque de questions',
-                            desc: '15 ans d\'examens BAC Informatique — filtrés par année, sujet et session.',
-                            color: 'var(--warning-100)',
-                        },
-                        {
-                            icon: '🇹🇳',
-                            title: 'Mode Darija (bêta)',
-                            desc: 'Reçois tes corrections en Darija tunisienne pour mieux comprendre les concepts.',
-                            color: '#fce7f3',
-                        },
-                    ].map((feature) => (
-                        <div key={feature.title} className="glass-card" style={{ padding: '2rem' }}>
-                            <div style={{
-                                width: 56,
-                                height: 56,
-                                borderRadius: 'var(--radius-lg)',
-                                background: feature.color,
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: '1.5rem',
-                                marginBottom: '1rem',
-                            }}>
-                                {feature.icon}
-                            </div>
-                            <h3 style={{ fontSize: '1.125rem', fontWeight: 700, marginBottom: '0.5rem' }}>
-                                {feature.title}
-                            </h3>
-                            <p style={{ fontSize: '0.875rem', color: 'var(--gray-500)', lineHeight: 1.6 }}>
-                                {feature.desc}
-                            </p>
-                        </div>
+                    {FEATURES.map((feature) => (
+                        <FeatureCardItem key={feature.title} feature={feature} />
                     ))}
                 </section>
             </div>
