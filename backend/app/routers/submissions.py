@@ -58,6 +58,10 @@ async def submit_answer(
     # Get info for year/session (default to 2019 for practice)
     year = 2019
     session = "PRINCIPALE"
+    if is_practice:
+        m_year = re.match(r"^practice-(\d{4})-", data.exercise_id)
+        if m_year:
+            year = int(m_year.group(1))
     if exercise.get("exam_id"):
         exam = db.table("exams").select("year, session").eq("id", exercise["exam_id"]).execute()
         if exam.data:

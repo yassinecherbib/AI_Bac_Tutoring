@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { BAC_2019_QUESTIONS, BAC_2019_META } from '../data/bac2019Questions';
+import { BAC_2018_QUESTIONS, BAC_2018_META } from '../data/bac2018Questions';
 import { submissionsApi } from '../api/submissions';
 import { useAuthStore } from '../store/authStore';
 import { useExerciseStore } from '../store/exerciseStore';
@@ -121,8 +122,12 @@ function buildAnswerText(
 ═══════════════════════════════════════════════════════════════════════════ */
 
 export function ExamPracticePage() {
-    const questions = BAC_2019_QUESTIONS;
-    const meta = BAC_2019_META;
+    const { year: yearParam } = useParams<{ year: string }>();
+    const pack = yearParam === '2018'
+        ? { questions: BAC_2018_QUESTIONS, meta: BAC_2018_META }
+        : { questions: BAC_2019_QUESTIONS, meta: BAC_2019_META };
+    const questions = pack.questions;
+    const meta = pack.meta;
     const { user } = useAuthStore();
     const { lang } = useExerciseStore();
 
@@ -215,7 +220,7 @@ export function ExamPracticePage() {
                     : currentQ.questionText;
 
                 const result = await submissionsApi.submit({
-                    exercise_id: 'practice-' + currentQ.id,
+                    exercise_id: `practice-${meta.year}-${currentQ.id}`,
                     answer_text: `[Question: ${currentQ.questionLabel}]\n${fullQuestion}\n\n[Réponse de l'étudiant:]\n${answerText}`,
                     lang,
                 });
@@ -286,7 +291,7 @@ export function ExamPracticePage() {
         // Add user message immediately
         const userMsg: ChatMessage = {
             id: `user-${Date.now()}`,
-            correction_id: 'practice-' + currentQ.id,
+            correction_id: `practice-${meta.year}-${currentQ.id}`,
             user_id: user?.id || 'guest',
             role: 'USER',
             content: text,
@@ -305,7 +310,7 @@ export function ExamPracticePage() {
             // passing history for context
             const historyText = (chatMessages[qId] || []).map(m => `${m.role}: ${m.content}`).join('\n');
             const result = await submissionsApi.submit({
-                exercise_id: 'practice-' + currentQ.id,
+                exercise_id: `practice-${meta.year}-${currentQ.id}`,
                 answer_text: `[CHATTING WITH AMIR]\nCONVERSION HISTORY:\n${historyText}\n\nLATEST USER QUESTION: ${text}`,
                 lang,
             });

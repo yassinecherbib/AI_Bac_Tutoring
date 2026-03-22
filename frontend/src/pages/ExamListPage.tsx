@@ -4,16 +4,6 @@ import { examsApi } from '../api/exams';
 import type { Exam } from '../types';
 
 const YEARS = Array.from({ length: 16 }, (_, i) => 2009 + i).reverse();
-const TOPICS = [
-    'Algorithmique',
-    'Récursivité',
-    'Base de données',
-    'Programmation orientée objet',
-    'Structures de données',
-    'Complexité',
-    'Réseaux',
-    'Programmation Web',
-];
 
 export function ExamListPage() {
     const [params, setParams] = useSearchParams();
@@ -54,37 +44,67 @@ export function ExamListPage() {
                     </p>
                 </div>
 
-                {/* Interactive Practice Banner */}
-                <Link to="/practice/2019" style={{ textDecoration: 'none' }}>
-                    <div
-                        className="glass-card"
-                        style={{
-                            padding: '1.5rem 2rem',
-                            marginBottom: '2rem',
-                            background: 'linear-gradient(135deg, var(--primary-50), var(--primary-100))',
-                            borderLeft: '4px solid var(--primary-500)',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: '1rem',
-                            flexWrap: 'wrap',
-                            animation: 'slide-up 0.3s ease-out',
-                        }}
-                    >
-                        <div>
-                            <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--primary-800)', marginBottom: '0.25rem' }}>
-                                🎓 Mode Pratique Interactif — BAC 2019
+                {/* Interactive Practice Banners */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '2rem' }}>
+                    <Link to="/practice/2019" style={{ textDecoration: 'none' }}>
+                        <div
+                            className="glass-card"
+                            style={{
+                                padding: '1.5rem 2rem',
+                                background: 'linear-gradient(135deg, var(--primary-50), var(--primary-100))',
+                                borderLeft: '4px solid var(--primary-500)',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '1rem',
+                                flexWrap: 'wrap',
+                                animation: 'slide-up 0.3s ease-out',
+                            }}
+                        >
+                            <div>
+                                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--primary-800)', marginBottom: '0.25rem' }}>
+                                    🎓 Mode Pratique Interactif — BAC 2019
+                                </div>
+                                <div style={{ fontSize: '0.85rem', color: 'var(--primary-600)' }}>
+                                    Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Amir
+                                </div>
                             </div>
-                            <div style={{ fontSize: '0.85rem', color: 'var(--primary-600)' }}>
-                                Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Amir
-                            </div>
+                            <span className="btn btn-primary" style={{ flexShrink: 0 }}>
+                                Pratiquer →
+                            </span>
                         </div>
-                        <span className="btn btn-primary" style={{ flexShrink: 0 }}>
-                            Pratiquer →
-                        </span>
-                    </div>
-                </Link>
+                    </Link>
+                    <Link to="/practice/2018" style={{ textDecoration: 'none' }}>
+                        <div
+                            className="glass-card"
+                            style={{
+                                padding: '1.5rem 2rem',
+                                background: 'linear-gradient(135deg, var(--primary-50), var(--primary-100))',
+                                borderLeft: '4px solid var(--primary-500)',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '1rem',
+                                flexWrap: 'wrap',
+                                animation: 'slide-up 0.3s ease-out',
+                            }}
+                        >
+                            <div>
+                                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--primary-800)', marginBottom: '0.25rem' }}>
+                                    🎓 Mode Pratique Interactif — BAC 2018
+                                </div>
+                                <div style={{ fontSize: '0.85rem', color: 'var(--primary-600)' }}>
+                                    Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Amir
+                                </div>
+                            </div>
+                            <span className="btn btn-primary" style={{ flexShrink: 0 }}>
+                                Pratiquer →
+                            </span>
+                        </div>
+                    </Link>
+                </div>
 
                 {/* Filter Bar */}
                 <div style={{
