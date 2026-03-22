@@ -6,3 +6,6 @@ venv/
 node_modules/
 dist/
 .DS_Store
+
+# Local MCP secrets (do not commit)
+.cursor/mcp.json
