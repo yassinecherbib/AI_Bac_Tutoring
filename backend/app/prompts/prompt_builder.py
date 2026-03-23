@@ -21,14 +21,46 @@ def get_prompt_text(filename: str) -> str:
 
 SYSTEM_PROMPT_FILE = "test_prompt.md"
 
+# Shown only to the model when RAG returns an official key — keeps tutor style, not exam-rubric dumps.
+# Does NOT modify test_prompt.md; this block is appended after it and takes priority for judging this turn.
+TUTOR_OFFICIAL_KEY_INSTRUCTIONS = """
 
-def get_chat_prompt(question: str, student_answer: str) -> str:
+---
+
+## Pipeline RAG — priorité sur cette réponse (ne pas contredire le corrigé type ci-dessus)
+
+Le bloc **Corrigé type (interne)** juste **au-dessus** est la **référence d’examen** pour **cette** question. Il prime sur toute habitude générale d’orienter vers Python.
+
+### Notation algorithmique vs Python (crucial)
+- Si le corrigé type utilise la **notation algorithmique tunisienne** (`←`, `Concat`, `Tronc`, `Sous-chaine`, etc.), alors une réponse de l’élève qui reprend cette logique — **y compris avec `Concat`** — est **correcte** pour le bac. **Ne dis pas** que `Concat` est « incorrect » ni qu’il faut « utiliser `+` à la place » : `Concat` est l’instruction officielle de concaténation en algorithmique.
+- Le tableau Algorithm ↔ Python du prompt sert à **expliquer le lien** si l’élève parle de Python ou est confus ; il ne sert **pas** à **rejeter** une réponse algorithmique qui **correspond déjà** au corrigé type RAG.
+- Si l’élève a raison (équivalent au corrigé type) : félicite brièvement, rappelle le **principe** (ex. concaténer = mettre bout à bout, avec séparateur si demandé), **sans** imposer une réécriture en Python.
+- Si l’élève est faux par rapport au corrigé type : **une** question ou **un** indice — toujours **sans** livrer la ligne complète du corrigé d’un coup.
+
+### Style tuteur (inchangé)
+- **Ne recopie pas** le corrigé type mot pour mot.
+- **N’écris pas** un barème ni une solution développée ligne par ligne.
+- Réponse courte : environ **5–8 phrases maximum**, ton chaleureux.
+"""
+
+
+def get_chat_prompt(
+    question: str,
+    student_answer: str,
+    official_correction: str | None = None,
+) -> str:
     """
     Load test_prompt.md and inject question/answer variables.
-    Used by the CHAT follow-up endpoint.
+    Optional official_correction: RAG key — used only to judge equivalence, not to dump the solution.
+    Order: base prompt → corrigé (interne) → instructions RAG (last = highest priority for this turn).
     """
     base = get_prompt_text(SYSTEM_PROMPT_FILE)
-    return base.replace("{{QUESTION}}", question).replace("{{STUDENT_ANSWER}}", student_answer)
+    base = base.replace("{{QUESTION}}", question).replace("{{STUDENT_ANSWER}}", student_answer)
+    if official_correction and official_correction.strip():
+        base += "\n\n---\nCorrigé type (interne) — référence examen pour cette question :\n"
+        base += official_correction.strip()[:4000]
+        base += TUTOR_OFFICIAL_KEY_INSTRUCTIONS
+    return base
 
 
 def get_amir_correction_system_prompt(question: str, student_answer: str) -> str:

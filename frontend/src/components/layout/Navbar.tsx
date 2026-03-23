@@ -106,6 +106,19 @@ export function Navbar() {
                                 </Link>
                             )}
 
+                            {user.role !== 'ADMIN' && (
+                                <Link to="/concept-gaps" className="btn-ghost" style={{
+                                    textDecoration: 'none',
+                                    padding: '0.5rem 0.75rem',
+                                    borderRadius: 'var(--radius-md)',
+                                    fontSize: '0.875rem',
+                                    fontWeight: 500,
+                                    color: 'var(--gray-600)',
+                                }}>
+                                    🧩 Mes Lacunes
+                                </Link>
+                            )}
+
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                                 <div style={{
                                     width: 32,
