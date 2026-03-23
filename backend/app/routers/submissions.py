@@ -9,6 +9,20 @@ from app.utils.exceptions import NotFoundError, AIServiceError
 router = APIRouter()
 
 
+def _parse_practice_submission(text: str) -> tuple[str, str, bool]:
+    """
+    Returns (question_block, student_answer_or_full_payload, is_chat_followup).
+    Chat uses the whole payload as context; graded submit splits énoncé vs réponse.
+    """
+    if "[CHATTING WITH AMIR]" in text or "LATEST USER QUESTION:" in text:
+        return "", text, True
+    sep = "[Réponse de l'étudiant:]"
+    if sep in text:
+        q, a = text.split(sep, 1)
+        return q.strip(), a.strip(), False
+    return text.strip(), "", False
+
+
 @router.post("/", status_code=201)
 async def submit_answer(
     data: SubmissionCreate,
@@ -33,9 +47,9 @@ async def submit_answer(
             exercise = {
                 "id": data.exercise_id,
                 "topic": "Informatique",
-                "question_text": "", # Provided context in data.answer_text
-                "exercise_number": 1, # Default
-                "exam_id": None
+                "question_text": "",  # Context lives in answer_text in legacy flow
+                "exercise_number": 1,  # Default
+                "exam_id": None,
             }
             # Try to extract exercise number from ID (e.g., practice-ex2-q2 -> 2)
             match = re.search(r'ex(\d+)', data.exercise_id)
@@ -99,14 +113,27 @@ async def submit_answer(
             official = official_result.data[0]
             print("[RAG] Fallback to Supabase official_corrections")
 
-    # 3. Handle Practice Mode (Skip DB)
+    # 3. Handle Practice Mode (Skip DB) — tutor chat + RAG key only as internal reference (no JSON rubric)
     if is_practice:
+        from datetime import datetime
+
+        q_block, student_or_full, is_chat = _parse_practice_submission(data.answer_text)
         try:
-            ai_text = await generate_chat_response(
-                question=exercise.get("question_text", ""),
-                student_message=data.answer_text,
-            )
-            from datetime import datetime
+            off = official.get("content") if official else None
+            if is_chat:
+                ai_text = await generate_chat_response(
+                    question="",
+                    student_message=data.answer_text,
+                    official_correction=off,
+                    max_tokens=520,
+                )
+            else:
+                ai_text = await generate_chat_response(
+                    question=q_block or data.answer_text,
+                    student_message=student_or_full or data.answer_text,
+                    official_correction=off,
+                    max_tokens=520,
+                )
             now = datetime.utcnow().isoformat()
             return {
                 "submission_id": f"practice-{data.exercise_id}",
@@ -125,7 +152,7 @@ async def submit_answer(
                     "missing_concepts": [],
                     "prerequisite_topics": [],
                     "score_estimate": None,
-                    "created_at": now
+                    "created_at": now,
                 },
             }
         except Exception as e:

@@ -16,7 +16,11 @@ import re
 from cerebras.cloud.sdk import Cerebras
 
 from app.config import settings
-from app.prompts.prompt_builder import get_chat_prompt, get_amir_correction_system_prompt, build_correction_prompt
+from app.prompts.prompt_builder import (
+    get_chat_prompt,
+    get_amir_correction_system_prompt,
+    build_correction_prompt,
+)
 
 # ── 1. API CONNECTION ──────────────────────────────────────────────────────────
 client = Cerebras(api_key=settings.CEREBRAS_API_KEY)
@@ -28,14 +32,18 @@ async def generate_chat_response(
     question: str,
     student_message: str,
     chat_history: list = None,
+    official_correction: str | None = None,
+    max_tokens: int = 800,
 ) -> str:
     """
     Load the system prompt, call the model, return plain text.
+    official_correction: optional RAG key — used in prompt to judge equivalence without dumping the solution.
     """
     # Load system prompt fresh from test_prompt.md (configured in prompt_builder)
     system_prompt = get_chat_prompt(
         question=question,
         student_answer=student_message,
+        official_correction=official_correction,
     )
 
     # Build the messages array
@@ -55,8 +63,8 @@ async def generate_chat_response(
             response = client.chat.completions.create(
                 model=MODEL,
                 messages=messages,
-                max_tokens=800,
-                temperature=0.3,
+                max_tokens=max_tokens,
+                temperature=0.35,
                 top_p=0.9,
             )
             break

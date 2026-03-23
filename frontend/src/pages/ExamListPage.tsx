@@ -39,8 +39,21 @@ export function ExamListPage() {
                     <h1 style={{ fontSize: '2rem', fontWeight: 800, marginBottom: '0.5rem' }}>
                         📚 Examens BAC Informatique
                     </h1>
+                    {yearFilter ? (
+                        <p style={{
+                            fontSize: '1.35rem',
+                            fontWeight: 800,
+                            color: 'var(--primary-700)',
+                            letterSpacing: '-0.02em',
+                            marginBottom: '0.35rem',
+                        }}>
+                            BAC {yearFilter}
+                        </p>
+                    ) : null}
                     <p style={{ color: 'var(--gray-500)', fontSize: '1rem' }}>
-                        15 ans d'examens — Filtre par année et session
+                        {yearFilter
+                            ? `Examens pour l'année ${yearFilter} — filtre par session ci-dessous`
+                            : "15 ans d'examens — Filtre par année et session"}
                     </p>
                 </div>
 
@@ -122,7 +135,7 @@ export function ExamListPage() {
                     >
                         <option value="">Toutes les années</option>
                         {YEARS.map((y) => (
-                            <option key={y} value={y}>{y}</option>
+                            <option key={y} value={y}>BAC {y}</option>
                         ))}
                     </select>
 
@@ -195,7 +208,7 @@ export function ExamListPage() {
                                             WebkitBackgroundClip: 'text',
                                             WebkitTextFillColor: 'transparent',
                                         }}>
-                                            {exam.year}
+                                            BAC {exam.year}
                                         </span>
                                         <span className={`badge ${exam.session === 'PRINCIPALE' ? 'badge-blue' : 'badge-orange'}`}>
                                             {exam.session === 'PRINCIPALE' ? 'Principale' : 'Contrôle'}
