@@ -1,3 +1,4 @@
+from typing import Optional
 from pydantic import BaseModel
 
 
@@ -6,6 +7,9 @@ from pydantic import BaseModel
 
 class ChatMessageCreate(BaseModel):
     content: str
+    student_work: Optional[str] = None
+    ai_correction: Optional[str] = None
+    official_correction: Optional[str] = None
 
 
 # --- Responses ---

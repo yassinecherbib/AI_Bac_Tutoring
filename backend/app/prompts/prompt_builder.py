@@ -60,7 +60,25 @@ def get_chat_prompt(
         base += "\n\n---\nCorrigé type (interne) — référence examen pour cette question :\n"
         base += official_correction.strip()[:4000]
         base += TUTOR_OFFICIAL_KEY_INSTRUCTIONS
-    return base
+    
+    # Enforce JSON-only output for the tutor chat
+    json_rules = """
+    
+---
+
+## OUTPUT FORMAT (MANDATORY)
+You must ALWAYS respond in the following JSON format. Do not include any text outside the JSON block.
+
+{
+  "tutor_reply": "Your Socratic response here (in French)",
+  "leaked_solution": true/false
+}
+
+## ANTI-LEAK RULES
+- Set "leaked_solution": true if your response contains the final answer or too much code.
+- Otherwise, set it to false.
+"""
+    return base + json_rules
 
 
 def get_amir_correction_system_prompt(question: str, student_answer: str) -> str:
