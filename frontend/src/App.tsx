@@ -11,6 +11,7 @@ import { ExamPracticePage } from './pages/ExamPracticePage';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { ConceptGapPage } from './pages/ConceptGapPage';
 import { useAuthStore } from './store/authStore';
+import { useDarkModeStore } from './store/darkModeStore';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -20,10 +21,20 @@ const queryClient = new QueryClient({
 
 function AppContent() {
   const loadFromStorage = useAuthStore((s) => s.loadFromStorage);
+  const isDark = useDarkModeStore((s) => s.isDark);
 
   useEffect(() => {
     loadFromStorage();
   }, [loadFromStorage]);
+
+  // Keep <html> class in sync with dark mode state
+  useEffect(() => {
+    if (isDark) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [isDark]);
 
   return (
     <>

@@ -49,7 +49,7 @@ export function ExamDetailPage() {
                 <div style={{ marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem' }}>
                     <Link to="/exams" style={{ color: 'var(--primary-600)', textDecoration: 'none' }}>Examens</Link>
                     <span style={{ color: 'var(--gray-400)' }}>→</span>
-                    <span style={{ color: 'var(--gray-600)', fontWeight: 600 }}>{exam.year} — {exam.session === 'PRINCIPALE' ? 'Principale' : 'Contrôle'}</span>
+                    <span style={{ color: 'var(--gray-600)', fontWeight: 600 }}>{exam.year} — {exam.section} — {exam.session === 'PRINCIPALE' ? 'Principale' : 'Contrôle'}</span>
                 </div>
 
                 {/* Exam Header */}
@@ -57,7 +57,7 @@ export function ExamDetailPage() {
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
                         <div>
                             <h1 style={{ fontSize: '1.75rem', fontWeight: 800 }}>
-                                BAC {exam.year}
+                                BAC {exam.year} <span style={{ color: 'var(--gray-400)', fontWeight: 400 }}>|</span> {exam.section}
                             </h1>
                             <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
                                 <span className={`badge ${exam.session === 'PRINCIPALE' ? 'badge-blue' : 'badge-orange'}`}>

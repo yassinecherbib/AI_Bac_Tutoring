@@ -30,6 +30,7 @@ export interface Exam {
     id: string;
     year: number;
     session: Session;
+    section: string;
     pdf_url: string | null;
     description: string | null;
     created_at: string;

@@ -128,11 +128,13 @@ def build_correction_prompt(
     max_points: float,
     key_concepts: list = None,
     lang: str = "FR",
+    section: str = "Mathématiques",
 ) -> str:
     """Build the user message for the correction engine."""
     concepts_str = ", ".join(key_concepts) if key_concepts else "Non spécifiés"
 
     return f"""EXERCICE — {topic}
+Section : {section}
 Points maximum : {max_points}
 Concepts clés : {concepts_str}
 Langue de correction : {lang}

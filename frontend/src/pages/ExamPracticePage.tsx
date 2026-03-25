@@ -2,6 +2,9 @@ import { useState, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { BAC_2019_QUESTIONS, BAC_2019_META } from '../data/bac2019Questions';
 import { BAC_2018_QUESTIONS, BAC_2018_META } from '../data/bac2018Questions';
+import { BAC_2017_QUESTIONS, BAC_2017_META } from '../data/bac2017Questions';
+import { BAC_2016_QUESTIONS, BAC_2016_META } from '../data/bac2016Questions';
+import { BAC_2015_QUESTIONS, BAC_2015_META } from '../data/bac2015Questions';
 import { submissionsApi } from '../api/submissions';
 import { useAuthStore } from '../store/authStore';
 import { useExerciseStore } from '../store/exerciseStore';
@@ -123,9 +126,14 @@ function buildAnswerText(
 
 export function ExamPracticePage() {
     const { year: yearParam } = useParams<{ year: string }>();
-    const pack = yearParam === '2018'
-        ? { questions: BAC_2018_QUESTIONS, meta: BAC_2018_META }
-        : { questions: BAC_2019_QUESTIONS, meta: BAC_2019_META };
+    const YEAR_PACKS: Record<string, { questions: PracticeQuestion[]; meta: typeof BAC_2019_META }> = {
+        '2015': { questions: BAC_2015_QUESTIONS, meta: BAC_2015_META },
+        '2016': { questions: BAC_2016_QUESTIONS, meta: BAC_2016_META },
+        '2017': { questions: BAC_2017_QUESTIONS, meta: BAC_2017_META },
+        '2018': { questions: BAC_2018_QUESTIONS, meta: BAC_2018_META },
+        '2019': { questions: BAC_2019_QUESTIONS, meta: BAC_2019_META },
+    };
+    const pack = YEAR_PACKS[yearParam ?? ''] ?? YEAR_PACKS['2019'];
     const questions = pack.questions;
     const meta = pack.meta;
     const { user } = useAuthStore();

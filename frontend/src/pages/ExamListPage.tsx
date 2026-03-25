@@ -5,6 +5,26 @@ import type { Exam } from '../types';
 
 const YEARS = Array.from({ length: 16 }, (_, i) => 2009 + i).reverse();
 
+const SECTION_LABELS: Record<string, string> = {
+    'SI': 'Sciences de l\'informatique',
+    'MATH': 'Mathématiques',
+    'SC_EXP': 'Sciences Expérimentales',
+    'TECH': 'Technique',
+    'ECO_GEST': 'Économie et Gestion',
+    'LETTRES': 'Lettres',
+    'SPORT': 'Sport',
+};
+
+const SECTION_COLORS: Record<string, string> = {
+    'SI': 'badge-indigo',
+    'MATH': 'badge-blue',
+    'SC_EXP': 'badge-green',
+    'TECH': 'badge-orange',
+    'ECO_GEST': 'badge-yellow',
+    'LETTRES': 'badge-purple',
+    'SPORT': 'badge-red',
+};
+
 export function ExamListPage() {
     const [params, setParams] = useSearchParams();
     const [exams, setExams] = useState<Exam[]>([]);
@@ -12,18 +32,20 @@ export function ExamListPage() {
 
     const yearFilter = params.get('year');
     const sessionFilter = params.get('session');
+    const sectionFilter = params.get('section');
 
     useEffect(() => {
         setLoading(true);
         const queryParams: Record<string, any> = {};
         if (yearFilter) queryParams.year = parseInt(yearFilter);
         if (sessionFilter) queryParams.session = sessionFilter;
+        if (sectionFilter) queryParams.section = sectionFilter;
 
         examsApi.list(queryParams)
             .then((data) => setExams(data.exams))
             .catch(console.error)
             .finally(() => setLoading(false));
-    }, [yearFilter, sessionFilter]);
+    }, [yearFilter, sessionFilter, sectionFilter]);
 
     const setFilter = (key: string, val: string) => {
         const next = new URLSearchParams(params);
@@ -117,6 +139,93 @@ export function ExamListPage() {
                             </span>
                         </div>
                     </Link>
+                    <Link to="/practice/2017" style={{ textDecoration: 'none' }}>
+                        <div
+                            className="glass-card"
+                            style={{
+                                padding: '1.5rem 2rem',
+                                background: 'linear-gradient(135deg, var(--primary-50), var(--primary-100))',
+                                borderLeft: '4px solid var(--primary-500)',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '1rem',
+                                flexWrap: 'wrap',
+                                animation: 'slide-up 0.3s ease-out',
+                            }}
+                        >
+                            <div>
+                                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--primary-800)', marginBottom: '0.25rem' }}>
+                                    🎓 Mode Pratique Interactif — BAC 2017
+                                </div>
+                                <div style={{ fontSize: '0.85rem', color: 'var(--primary-600)' }}>
+                                    Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Amir
+                                </div>
+                            </div>
+                            <span className="btn btn-primary" style={{ flexShrink: 0 }}>
+                                Pratiquer →
+                            </span>
+                        </div>
+                    </Link>
+                    <Link to="/practice/2016" style={{ textDecoration: 'none' }}>
+                        <div
+                            className="glass-card"
+                            style={{
+                                padding: '1.5rem 2rem',
+                                background: 'linear-gradient(135deg, var(--primary-50), var(--primary-100))',
+                                borderLeft: '4px solid var(--primary-500)',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '1rem',
+                                flexWrap: 'wrap',
+                                animation: 'slide-up 0.3s ease-out',
+                            }}
+                        >
+                            <div>
+                                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--primary-800)', marginBottom: '0.25rem' }}>
+                                    🎓 Mode Pratique Interactif — BAC 2016
+                                </div>
+                                <div style={{ fontSize: '0.85rem', color: 'var(--primary-600)' }}>
+                                    Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Amir
+                                </div>
+                            </div>
+                            <span className="btn btn-primary" style={{ flexShrink: 0 }}>
+                                Pratiquer →
+                            </span>
+                        </div>
+                    </Link>
+                    <Link to="/practice/2015" style={{ textDecoration: 'none' }}>
+                        <div
+                            className="glass-card"
+                            style={{
+                                padding: '1.5rem 2rem',
+                                background: 'linear-gradient(135deg, var(--primary-50), var(--primary-100))',
+                                borderLeft: '4px solid var(--primary-500)',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '1rem',
+                                flexWrap: 'wrap',
+                                animation: 'slide-up 0.3s ease-out',
+                            }}
+                        >
+                            <div>
+                                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--primary-800)', marginBottom: '0.25rem' }}>
+                                    🎓 Mode Pratique Interactif — BAC 2015
+                                </div>
+                                <div style={{ fontSize: '0.85rem', color: 'var(--primary-600)' }}>
+                                    Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Amir
+                                </div>
+                            </div>
+                            <span className="btn btn-primary" style={{ flexShrink: 0 }}>
+                                Pratiquer →
+                            </span>
+                        </div>
+                    </Link>
                 </div>
 
                 {/* Filter Bar */}
@@ -150,7 +259,19 @@ export function ExamListPage() {
                         <option value="CONTROLE">Contrôle</option>
                     </select>
 
-                    {(yearFilter || sessionFilter) && (
+                    <select
+                        value={sectionFilter || ''}
+                        onChange={(e) => setFilter('section', e.target.value)}
+                        className="input-field"
+                        style={{ width: 'auto', minWidth: 200 }}
+                    >
+                        <option value="">Toutes les sections</option>
+                        {Object.entries(SECTION_LABELS).map(([code, label]) => (
+                            <option key={code} value={code}>{label}</option>
+                        ))}
+                    </select>
+
+                    {(yearFilter || sessionFilter || sectionFilter) && (
                         <button
                             onClick={() => setParams({})}
                             className="btn btn-ghost"
@@ -210,9 +331,14 @@ export function ExamListPage() {
                                         }}>
                                             BAC {exam.year}
                                         </span>
-                                        <span className={`badge ${exam.session === 'PRINCIPALE' ? 'badge-blue' : 'badge-orange'}`}>
-                                            {exam.session === 'PRINCIPALE' ? 'Principale' : 'Contrôle'}
-                                        </span>
+                                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                                            <span className={`badge ${SECTION_COLORS[exam.section] || 'badge-gray'}`} style={{ whiteSpace: 'nowrap' }}>
+                                                {SECTION_LABELS[exam.section] || exam.section}
+                                            </span>
+                                            <span className={`badge ${exam.session === 'PRINCIPALE' ? 'badge-blue' : 'badge-orange'}`}>
+                                                {exam.session === 'PRINCIPALE' ? 'Principale' : 'Contrôle'}
+                                            </span>
+                                        </div>
                                     </div>
 
                                     {exam.description && (

@@ -151,7 +151,8 @@ async def generate_correction(
         student_answer=student_answer,
         topic=exercise.get("topic", "Informatique"),
         max_points=exercise.get("max_points", 20.0),
-        key_concepts=official.get("key_concepts", [])
+        key_concepts=official.get("key_concepts", []),
+        section=exercise.get("section", "Mathématiques")
     )
 
     messages = [

@@ -13,6 +13,7 @@ export function AdminDashboard() {
     const [showExamForm, setShowExamForm] = useState(false);
     const [examYear, setExamYear] = useState(2024);
     const [examSession, setExamSession] = useState('PRINCIPALE');
+    const [examSection, setExamSection] = useState('SCIENCES DE L\'INFORMATIQUE');
     const [examDesc, setExamDesc] = useState('');
     const [saving, setSaving] = useState(false);
 
@@ -38,7 +39,12 @@ export function AdminDashboard() {
         e.preventDefault();
         setSaving(true);
         try {
-            await examsApi.create({ year: examYear, session: examSession, description: examDesc || undefined });
+            await examsApi.create({ 
+                year: examYear, 
+                session: examSession, 
+                section: examSection,
+                description: examDesc || undefined 
+            });
             setShowExamForm(false);
             setExamYear(2024);
             setExamDesc('');
@@ -130,6 +136,16 @@ export function AdminDashboard() {
                                     <option value="PRINCIPALE">Principale</option>
                                     <option value="CONTROLE">Contrôle</option>
                                 </select>
+                                <select className="input-field" style={{ minWidth: 200 }} value={examSection}
+                                    onChange={e => setExamSection(e.target.value)}>
+                                    <option value="SCIENCES DE L'INFORMATIQUE">Informatique</option>
+                                    <option value="MATHEMATIQUES">Mathématiques</option>
+                                    <option value="SCIENCES EXPERIMENTALES">Sciences Exp</option>
+                                    <option value="TECHNIQUE">Technique</option>
+                                    <option value="ECONOMIE ET GESTION">Économie</option>
+                                    <option value="LETTRES">Lettres</option>
+                                    <option value="SPORT">Sport</option>
+                                </select>
                             </div>
                             <input className="input-field" placeholder="Description (optionnel)" value={examDesc}
                                 onChange={e => setExamDesc(e.target.value)} />
@@ -195,6 +211,7 @@ export function AdminDashboard() {
                                 <tr style={{ borderBottom: '2px solid var(--gray-200)' }}>
                                     <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontWeight: 700, color: 'var(--gray-600)' }}>Année</th>
                                     <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontWeight: 700, color: 'var(--gray-600)' }}>Session</th>
+                                    <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontWeight: 700, color: 'var(--gray-600)' }}>Section</th>
                                     <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontWeight: 700, color: 'var(--gray-600)' }}>Exercices</th>
                                     <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontWeight: 700, color: 'var(--gray-600)' }}>Actions</th>
                                 </tr>
@@ -206,6 +223,11 @@ export function AdminDashboard() {
                                         <td style={{ padding: '0.75rem 1rem' }}>
                                             <span className={`badge ${exam.session === 'PRINCIPALE' ? 'badge-blue' : 'badge-orange'}`}>
                                                 {exam.session === 'PRINCIPALE' ? 'Principale' : 'Contrôle'}
+                                            </span>
+                                        </td>
+                                        <td style={{ padding: '0.75rem 1rem' }}>
+                                            <span className="badge badge-gray" style={{ fontSize: '0.7rem' }}>
+                                                {exam.section || '---'}
                                             </span>
                                         </td>
                                         <td style={{ padding: '0.75rem 1rem' }}>{exam.exercise_count || 0}</td>
