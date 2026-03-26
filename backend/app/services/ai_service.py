@@ -15,7 +15,7 @@ import json
 import logging
 import os
 import re
-from cerebras.cloud.sdk import Cerebras
+from groq import AsyncGroq
 
 from app.config import settings
 from app.prompts.prompt_builder import (
@@ -30,8 +30,15 @@ if not logger.handlers:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
 
 # ── 1. API CONNECTION ──────────────────────────────────────────────────────────
-client = Cerebras(api_key=settings.CEREBRAS_API_KEY)
-MODEL = "llama3.1-8b"
+# Prioritize Groq
+if settings.GROQ_API_KEY:
+    client = AsyncGroq(api_key=settings.GROQ_API_KEY)
+    MODEL = settings.GROQ_MODEL
+    logger.info(f"Using Groq with model {MODEL}")
+else:
+    client = None
+    MODEL = "llama3.1-8b"
+    logger.warning("GROQ_API_KEY not found in settings.")
 
 # ── 2 & 3. CHAT RESPONSE FUNCTION ─────────────────────────────────────────────
 async def generate_chat_response(
@@ -42,12 +49,12 @@ async def generate_chat_response(
     **kwargs
 ) -> str:
     """
-    Generate a tutor-style chat response using the Cerebras model.
+    Generate a tutor-style chat response using the Groq model.
     Includes anti-leak protection for Tunisia's Bac Exam.
     Supports user_message/history/student_work/ai_correction for chat.py.
     """
     if not client:
-        return "Désolé, le service IA n'est pas configuré."
+        return "Désolé, le service IA n'est pas configuré (clé API manquante)."
 
     # Handle chat.py naming
     msg = student_message or kwargs.get("user_message") or ""
@@ -63,7 +70,7 @@ async def generate_chat_response(
         official_correction=correction
     )
 
-    # 2. Format history for Cerebras
+    # 2. Format history for Groq
     messages = [{"role": "system", "content": full_system_prompt}]
     
     if history:
@@ -78,12 +85,14 @@ async def generate_chat_response(
         # Call the API — retry up to 3 times on rate limit
         for attempt in range(3):
             try:
-                response = client.chat.completions.create(
+                # Use AsyncGroq client directly
+                response = await client.chat.completions.create(
                     model=MODEL,
                     messages=messages,
                     max_tokens=max_tokens,
                     temperature=0.7,
-                    response_format={"type": "json_object"} if "llama3.1-70b" in MODEL else None
+                    # Groq specific: some models support JSON mode
+                    response_format={"type": "json_object"} if "70b" in MODEL.lower() or "preview" in MODEL.lower() or "scout" in MODEL.lower() else None
                 )
                 content = response.choices[0].message.content or ""
                 
@@ -103,13 +112,27 @@ async def generate_chat_response(
                     tutor_reply = data.get("tutor_reply", "")
                     leaked = data.get("leaked_solution", False)
 
+                    # Guard: detect if the model echoed the prompt template literally
+                    PLACEHOLDER_SIGNS = [
+                        "Your Socratic response here",
+                        "ta réponse Socratique ici",
+                        "Your answer here",
+                        "OUTPUT FORMAT",
+                        "MANDATORY",
+                    ]
+                    if tutor_reply and any(p.lower() in tutor_reply.lower() for p in PLACEHOLDER_SIGNS):
+                        logger.warning("tutor_reply looks like a leaked prompt placeholder — discarding and using raw content.")
+                        tutor_reply = ""
+
                     if leaked:
                         logger.warning("AI detected its own solution leak. Using fallback.")
                         return "Oups ! J'ai failli te donner la réponse directe. 😉 Essayons plutôt de décomposer le problème ensemble. Quel est ton premier réflexe pour cette question ?"
                     
                     if tutor_reply:
                         return tutor_reply
-                    return content # Fallback to raw content if tutor_reply is empty
+                    # tutor_reply was empty or a placeholder — fall back to raw content
+                    logger.warning("tutor_reply empty after JSON parse; returning raw content.")
+                    return content
                 except (json.JSONDecodeError, AttributeError, KeyError):
                     logger.warning("AI did not return valid JSON for chat. Returning raw content if safe.")
                     # Safety check for raw content
@@ -119,7 +142,8 @@ async def generate_chat_response(
                     return content
 
             except Exception as e:
-                if ("429" in str(e) or "rate_limit" in str(e).lower()) and attempt < 2:
+                err_msg = str(e).lower()
+                if ("429" in err_msg or "rate_limit" in err_msg) and attempt < 2:
                     await asyncio.sleep((attempt + 1) * 5)
                     continue
                 raise e
@@ -138,6 +162,15 @@ async def generate_correction(
     """
     The main correction logic. Returns a dictionary with structured feedback.
     """
+    if not client:
+        return {
+            "stepCorrect": False,
+            "stepWhyWrong": "Désolé, le service IA n'est pas configuré.",
+            "detectedErrors": ["Configuration manquante"],
+            "scoreEstimate": 0.0,
+            "tutor_hint": "Veuillez contacter l'administrateur."
+        }
+
     # 1. Build the system prompt (Amina/Amir Persona + JSON instructions)
     system_prompt = get_amir_correction_system_prompt(
         question=exercise.get("question_text", ""),
@@ -160,19 +193,21 @@ async def generate_correction(
         {"role": "user", "content": user_prompt}
     ]
 
-    # 3. Call Cerebras
+    # 3. Call Groq
     for attempt in range(3):
         try:
-            response = client.chat.completions.create(
+            response = await client.chat.completions.create(
                 model=MODEL,
                 messages=messages,
                 max_tokens=1000,
                 temperature=0.1, # Lower temperature for better JSON
+                response_format={"type": "json_object"}
             )
             raw_content = response.choices[0].message.content or ""
             break
         except Exception as e:
-            if ("429" in str(e) or "rate_limit" in str(e).lower()) and attempt < 2:
+            err_msg = str(e).lower()
+            if ("429" in err_msg or "rate_limit" in err_msg) and attempt < 2:
                 await asyncio.sleep((attempt + 1) * 5)
                 continue
             raise e
@@ -195,6 +230,9 @@ async def generate_correction(
             "scoreEstimate": 0.0,
             "tutor_hint": "L'IA a eu du mal à formater sa réponse, mais continue tes efforts !"
         }
+
+# Keep alias for compatibility during migration
+generate_response = generate_chat_response
 
 # Keep alias for compatibility during migration
 generate_response = generate_chat_response

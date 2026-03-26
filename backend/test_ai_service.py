@@ -7,15 +7,15 @@ from unittest.mock import MagicMock, AsyncMock
 # Set dummy env vars BEFORE importing anything from app
 os.environ["GOOGLE_API_KEY"] = "dummy"
 
-# Mock cerebras BEFORE any imports
-mock_cerebras_client = MagicMock()
-mock_compl = MagicMock()
-mock_cerebras_client.chat.completions = mock_compl
+# Mock groq BEFORE any imports
+mock_groq_client = MagicMock()
+mock_compl = AsyncMock()
+mock_groq_client.chat.completions = mock_compl
 
-def mock_cerebras_init(api_key=None):
-    return mock_cerebras_client
+def mock_groq_init(api_key=None):
+    return mock_groq_client
 
-sys.modules['cerebras.cloud.sdk'] = MagicMock(Cerebras=mock_cerebras_init)
+sys.modules['groq'] = MagicMock(AsyncGroq=mock_groq_init)
 
 # Mock prompt_builder
 mock_pb = MagicMock()
@@ -26,7 +26,7 @@ sys.modules['app.prompts.prompt_builder'] = mock_pb
 
 # Now import ai_service
 import app.services.ai_service as ai_service
-ai_service.client = mock_cerebras_client
+ai_service.client = mock_groq_client
 
 async def test_chat_response_parsing():
     print("Testing chat response parsing...")

@@ -2,7 +2,7 @@ fastapi
 uvicorn[standard]
 python-jose[cryptography]
 bcrypt
-cerebras-cloud-sdk
+groq
 python-dotenv
 pydantic[email]
 pydantic-settings

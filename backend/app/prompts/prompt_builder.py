@@ -63,20 +63,19 @@ def get_chat_prompt(
     
     # Enforce JSON-only output for the tutor chat
     json_rules = """
-    
+
 ---
 
 ## OUTPUT FORMAT (MANDATORY)
-You must ALWAYS respond in the following JSON format. Do not include any text outside the JSON block.
+Respond with ONLY a raw JSON object — no markdown, no code fences, no extra text.
+The JSON must have exactly two keys:
 
-{
-  "tutor_reply": "Your Socratic response here (in French)",
-  "leaked_solution": true/false
-}
+{"tutor_reply": "<ta réponse Socratique ici, en français>", "leaked_solution": false}
 
-## ANTI-LEAK RULES
-- Set "leaked_solution": true if your response contains the final answer or too much code.
-- Otherwise, set it to false.
+Rules:
+- "tutor_reply" must contain your actual French tutoring response (NOT a placeholder, NOT this instruction).
+- "leaked_solution" is true only if you gave the full solution/code directly; otherwise false.
+- If you are tempted to write "Your answer here" or copy this template literally, STOP and write the real response instead.
 """
     return base + json_rules
 
