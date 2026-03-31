@@ -1,117 +1,96 @@
+"""
+Prompt Builder — Cache-friendly design for Groq Automatic Prompt Caching.
+
+KEY PRINCIPLE (Groq exact-prefix matching):
+  The system message MUST be a byte-for-byte identical string on every call.
+  Even a single extra space or newline breaks the cache.
+
+  ✅ STATIC  → system message   (loaded once from test_prompt.md, never mutated)
+  ✅ DYNAMIC → user context block injected as the FIRST user message in the turn
+
+This means get_chat_prompt() now returns (system_prompt, user_context) as a tuple.
+ai_service.py assembles the final messages list like:
+  [
+    {"role": "system",  "content": system_prompt},   # ← STATIC, cache anchor
+    {"role": "user",    "content": user_context},     # ← dynamic exercise data
+    *history,                                          # ← previous turns
+    {"role": "user",    "content": student_message},  # ← current message
+  ]
+"""
+
 import os
 
+# ── Load the static system prompt ONCE at import time ─────────────────────────
+# Reading it here (module level) means:
+#   1. No file I/O on every request.
+#   2. The string object is identical in memory → guaranteed exact-match for Groq.
 
-def get_prompt_text(filename: str) -> str:
-    """Load a prompt template from the prompts directory."""
-    prompts_dir = os.path.dirname(os.path.abspath(__file__))
-    filepath = os.path.join(prompts_dir, filename)
-    if not os.path.exists(filepath):
-        filepath = os.path.join(os.getcwd(), filename)
-    with open(filepath, "r", encoding="utf-8") as f:
-        return f.read()
+_PROMPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+_SYSTEM_PROMPT_PATH = os.path.join(_PROMPTS_DIR, "test_prompt.md")
+
+with open(_SYSTEM_PROMPT_PATH, "r", encoding="utf-8", newline="\n") as _f:
+    # Force LF line endings — \r\n would change the prefix hash and break caching.
+    STATIC_SYSTEM_PROMPT: str = _f.read()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# SINGLE PROMPT FILE: amir_system.txt
-# Edit that file to change Amir's persona. It is read fresh on every request.
-# Two variables are injected at runtime:
-#   {{QUESTION}}       → the exercise text shown to the student
-#   {{STUDENT_ANSWER}} → exactly what the student typed
-# ─────────────────────────────────────────────────────────────────────────────
+# ── RAG instructions block (appended to user context, NOT the system prompt) ──
+_RAG_INSTRUCTIONS = (
+    "\n\n---\n"
+    "## Corrigé type (interne) — référence examen pour cette question\n"
+    "Le bloc ci-dessous est la référence officielle. "
+    "Utilise-le UNIQUEMENT pour juger si la réponse de l'élève est correcte. "
+    "Ne le recopie PAS mot pour mot. "
+    "Si le corrigé utilise la notation algorithmique tunisienne (`←`, `Concat`, etc.), "
+    "une réponse utilisant ces notations est correcte pour le bac.\n\n"
+)
 
-SYSTEM_PROMPT_FILE = "test_prompt.md"
-
-# Shown only to the model when RAG returns an official key — keeps tutor style, not exam-rubric dumps.
-# Does NOT modify test_prompt.md; this block is appended after it and takes priority for judging this turn.
-TUTOR_OFFICIAL_KEY_INSTRUCTIONS = """
-
----
-
-## Pipeline RAG — priorité sur cette réponse (ne pas contredire le corrigé type ci-dessus)
-
-Le bloc **Corrigé type (interne)** juste **au-dessus** est la **référence d’examen** pour **cette** question. Il prime sur toute habitude générale d’orienter vers Python.
-
-### Notation algorithmique vs Python (crucial)
-- Si le corrigé type utilise la **notation algorithmique tunisienne** (`←`, `Concat`, `Tronc`, `Sous-chaine`, etc.), alors une réponse de l’élève qui reprend cette logique — **y compris avec `Concat`** — est **correcte** pour le bac. **Ne dis pas** que `Concat` est « incorrect » ni qu’il faut « utiliser `+` à la place » : `Concat` est l’instruction officielle de concaténation en algorithmique.
-- Le tableau Algorithm ↔ Python du prompt sert à **expliquer le lien** si l’élève parle de Python ou est confus ; il ne sert **pas** à **rejeter** une réponse algorithmique qui **correspond déjà** au corrigé type RAG.
-- Si l’élève a raison (équivalent au corrigé type) : félicite brièvement, rappelle le **principe** (ex. concaténer = mettre bout à bout, avec séparateur si demandé), **sans** imposer une réécriture en Python.
-- Si l’élève est faux par rapport au corrigé type : **une** question ou **un** indice — toujours **sans** livrer la ligne complète du corrigé d’un coup.
-
-### Style tuteur (inchangé)
-- **Ne recopie pas** le corrigé type mot pour mot.
-- **N’écris pas** un barème ni une solution développée ligne par ligne.
-- Réponse courte : environ **5–8 phrases maximum**, ton chaleureux.
-"""
+_TUTOR_KEY_INSTRUCTIONS = (
+    "\n\n---\n"
+    "### Rappel style tuteur\n"
+    "- Si l'élève a raison : félicite brièvement + explique le principe.\n"
+    "- Si l'élève est faux : une seule question ou un seul indice — jamais la ligne complète.\n"
+    "- Réponse courte : 3–6 phrases maximum.\n"
+)
 
 
 def get_chat_prompt(
     question: str,
     student_answer: str,
     official_correction: str | None = None,
-) -> str:
+) -> tuple[str, str]:
     """
-    Load test_prompt.md and inject question/answer variables.
-    Optional official_correction: RAG key — used only to judge equivalence, not to dump the solution.
-    Order: base prompt → corrigé (interne) → instructions RAG (last = highest priority for this turn).
+    Return (system_prompt, user_context_block).
+
+    system_prompt   → 100% static; serves as Groq cache anchor.
+    user_context    → per-request dynamic data injected as the first user message.
+
+    The caller (ai_service.py) is responsible for assembling the final
+    messages list in the correct order.
     """
-    base = get_prompt_text(SYSTEM_PROMPT_FILE)
-    base = base.replace("{{QUESTION}}", question).replace("{{STUDENT_ANSWER}}", student_answer)
+    # Build the dynamic user context block
+    parts = ["## Contexte de l'exercice en cours\n"]
+
+    if question and question.strip():
+        parts.append(f"**Énoncé :**\n{question.strip()}\n")
+
+    if student_answer and student_answer.strip():
+        parts.append(f"\n**Réponse de l'élève :**\n{student_answer.strip()}\n")
+
     if official_correction and official_correction.strip():
-        base += "\n\n---\nCorrigé type (interne) — référence examen pour cette question :\n"
-        base += official_correction.strip()[:4000]
-        base += TUTOR_OFFICIAL_KEY_INSTRUCTIONS
-    
-    # Enforce JSON-only output for the tutor chat
-    json_rules = """
+        parts.append(_RAG_INSTRUCTIONS)
+        parts.append(official_correction.strip()[:4000])
+        parts.append(_TUTOR_KEY_INSTRUCTIONS)
 
----
-
-## OUTPUT FORMAT (MANDATORY)
-Respond with ONLY a raw JSON object — no markdown, no code fences, no extra text.
-The JSON must have exactly two keys:
-
-{"tutor_reply": "<ta réponse Socratique ici, en français>", "leaked_solution": false}
-
-Rules:
-- "tutor_reply" must contain your actual French tutoring response (NOT a placeholder, NOT this instruction).
-- "leaked_solution" is true only if you gave the full solution/code directly; otherwise false.
-- If you are tempted to write "Your answer here" or copy this template literally, STOP and write the real response instead.
-"""
-    return base + json_rules
+    user_context = "".join(parts)
+    return STATIC_SYSTEM_PROMPT, user_context
 
 
 def get_amir_correction_system_prompt(question: str, student_answer: str) -> str:
     """
-    Load test_prompt.md, inject variables, and append JSON output rules.
-    Used by the CORRECTION engine (initial card — must return valid JSON).
-    Do NOT remove the JSON block; the app parses it directly.
+    Return the static system prompt for the CORRECTION engine.
+    The caller appends the user prompt (build_correction_prompt) as a separate message.
     """
-    base = get_prompt_text(SYSTEM_PROMPT_FILE)
-    full_prompt = base.replace("{{QUESTION}}", question).replace("{{STUDENT_ANSWER}}", student_answer)
-
-    # Enforce JSON-only output for the correction card
-    json_rules = """
-
----
-
-## CRITICAL: OUTPUT FORMAT
-
-You MUST respond in VALID JSON ONLY. No text before or after the JSON block.
-
-{
-  "stepCorrect":         "...",
-  "stepBreak":           "...",
-  "stepWhyWrong":        "...",
-  "stepPrinciple":       "...",
-  "stepSolution":        "...",
-  "stepRecap":           "...",
-  "detectedErrors":      [{"type": "logique|syntaxe|conceptuel|calcul|incomplet", "description": "..."}],
-  "missingConcepts":     ["..."],
-  "prerequisiteTopics":  ["..."],
-  "scoreEstimate":       0.0
-}
-"""
-    return full_prompt + json_rules
+    return STATIC_SYSTEM_PROMPT
 
 
 def get_max_tokens_for_state(state: str) -> int:
@@ -129,7 +108,7 @@ def build_correction_prompt(
     lang: str = "FR",
     section: str = "Mathématiques",
 ) -> str:
-    """Build the user message for the correction engine."""
+    """Build the user message for the correction engine (sent as 'user' role)."""
     concepts_str = ", ".join(key_concepts) if key_concepts else "Non spécifiés"
 
     return f"""EXERCICE — {topic}
