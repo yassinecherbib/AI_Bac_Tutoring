@@ -85,15 +85,14 @@ def parse_bac_markdown(content: str, year: int, session: str = "PRINCIPALE") -> 
         # Build the record
         record_id = f"bac-{year}-{session.lower()}-ex{exercise_number}-{sub_question.lower()}"
         
-        # The text field is what gets embedded — combine context, question, and answer cleanly
-        # Following @rag-engineer and @embedding-strategies: Avoid arbitrary truncation,
-        # preserve semantic meaning, and inject rich metadata into the embeddable string.
-        # Pinecone's serverless inference will handle passage prefixing automatically.
+        # FIX: text = question context ONLY — this is what Pinecone embeds.
+        # The official answer MUST NOT appear here; it leaks into the Tutor agent
+        # on every retrieval hit, destroying the Socratic architecture.
+        # answer_text is stored as a separate metadata field for the Verifier agent only.
         text = (
             f"Thème: {topic}\n"
             f"Concepts clés: {_extract_concepts(answer_body)}\n"
-            f"Question (Exercice {exercise_number} {sub_question}):\n{question_body.strip()}\n\n"
-            f"Réponse Officielle:\n{answer_body.strip()}"
+            f"Question (Exercice {exercise_number} {sub_question}):\n{question_body.strip()}"
         )
 
         records.append({
@@ -177,11 +176,12 @@ def parse_qa_markdown(content: str, year: int, session: str = "PRINCIPALE") -> l
             sub_question = f"Q{num}"
             record_id = f"bac-{year}-{session.lower()}-ex{exercise_number}-{sub_question.lower()}"
 
+            # FIX: text = question context ONLY — no answer embedded.
+            # answer_text is metadata only, sent to Verifier agent separately.
             text = (
                 f"Thème: {topic}\n"
                 f"Concepts clés: {_extract_concepts(answer_body)}\n"
-                f"Question (Exercice {exercise_number} {sub_question}):\n{question_body.strip()}\n\n"
-                f"Réponse Officielle:\n{answer_body.strip()}"
+                f"Question (Exercice {exercise_number} {sub_question}):\n{question_body.strip()}"
             )
 
             records.append({
