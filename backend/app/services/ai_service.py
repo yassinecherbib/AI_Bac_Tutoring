@@ -22,6 +22,7 @@ import json
 import logging
 import os
 import re
+import time
 from groq import AsyncGroq
 
 from app.config import settings
@@ -42,14 +43,15 @@ if not logger.handlers:
 _clients = []
 _current_client_idx = 0
 
-# Primary key pool
-keys = [settings.GROQ_API_KEY_1, settings.GROQ_API_KEY_2, settings.GROQ_API_KEY_3]
-# Filter out empty strings
-keys = [k for k in keys if k]
-
-# Fallback to the original key if the list is empty
-if not keys and settings.GROQ_API_KEY:
-    keys = [settings.GROQ_API_KEY]
+# Primary key pool - Combining all available keys (Original + 1, 2, 3)
+keys = [
+    settings.GROQ_API_KEY,
+    settings.GROQ_API_KEY_1,
+    settings.GROQ_API_KEY_2,
+    settings.GROQ_API_KEY_3
+]
+# Filter out empty or duplicate strings
+keys = list(dict.fromkeys([k for k in keys if k]))
 
 if keys:
     for k in keys:
@@ -157,9 +159,12 @@ async def _call_groq(
             if json_mode:
                 kwargs["response_format"] = {"type": "json_object"}
 
+            t0 = time.perf_counter()
             response = await current_client.chat.completions.create(**kwargs)
+            duration = time.perf_counter() - t0
             content = response.choices[0].message.content or ""
             _log_cache_stats(response.usage, label)
+            logger.info(f"[Latency] {label} took {duration:.2f}s")
             return content
         except Exception as e:
             err = str(e).lower()
@@ -258,6 +263,8 @@ async def generate_chat_response(
     if not _clients:
         return "Désolé, le service IA n'est pas configuré (clé API manquante).", None
 
+    t_start = time.perf_counter()
+
     # Resolve aliases from chat.py kwargs
     msg        = student_message or kwargs.get("user_message") or ""
     history    = chat_history    or kwargs.get("history")       or []
@@ -318,6 +325,8 @@ async def generate_chat_response(
         )
 
     reply, leaked = _safe_extract_reply(raw)
+    total_duration = time.perf_counter() - t_start
+    logger.info(f"[Latency] Total AI orchestration took {total_duration:.2f}s")
 
     if leaked:
         logger.warning("[Tutor] leak flag set — returning anti-leak fallback.")

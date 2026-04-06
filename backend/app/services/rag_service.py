@@ -17,8 +17,12 @@ Flow:
 5. Student never sees official answer — only Socratic tutor feedback
 """
 
+import time
+import logging
 from pinecone import Pinecone
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 # Initialize Pinecone client
 pc = Pinecone(api_key=settings.PINECONE_API_KEY)
@@ -68,6 +72,7 @@ async def retrieve_official_answer(
         if sub_question:
             filter_dict["sub_question"] = {"$eq": sub_question}
 
+        t0 = time.perf_counter()
         results = index.search(
             namespace=namespace,
             query={
@@ -76,6 +81,8 @@ async def retrieve_official_answer(
                 "filter": filter_dict,
             },
         )
+        duration = time.perf_counter() - t0
+        logger.info(f"[Latency] Pinecone Exact Match took {duration:.2f}s")
 
         if results and results.get("result", {}).get("hits"):
             hits = results["result"]["hits"]
@@ -98,6 +105,7 @@ async def retrieve_official_answer(
 
     # --- Strategy 2: Semantic search fallback (no filter, broader namespace) ---
     try:
+        t0 = time.perf_counter()
         results = index.search(
             namespace=namespace,
             query={
@@ -105,6 +113,8 @@ async def retrieve_official_answer(
                 "top_k": 1,
             },
         )
+        duration = time.perf_counter() - t0
+        logger.info(f"[Latency] Pinecone Semantic Search took {duration:.2f}s")
 
         if results and results.get("result", {}).get("hits"):
             hits = results["result"]["hits"]

@@ -1,4 +1,5 @@
-import re
+import time
+import logging
 from fastapi import APIRouter, Depends
 from app.database import get_db
 from app.schemas.submission import SubmissionCreate
@@ -30,6 +31,7 @@ async def submit_answer(
     db=Depends(get_db),
 ):
     """Submit an answer for AI correction."""
+    t0 = time.perf_counter()
     is_practice = data.exercise_id.startswith("practice-")
     exercise = None
     official = None
