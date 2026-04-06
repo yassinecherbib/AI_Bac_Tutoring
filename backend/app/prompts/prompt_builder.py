@@ -111,26 +111,23 @@ def get_static_system_prompt(conventions_key: str) -> str:
 
 # ── Verifier prompt ────────────────────────────────────────────────────────────
 
-_VERIFIER_SYSTEM_PROMPT = """You are a precise answer verifier for Tunisian Baccalaureate Informatics exams (algorithmics and Python).
+_VERIFIER_SYSTEM_PROMPT = """Tu es un vérificateur de réponses pour le Bac Informatique Tunisien.
+Tâche : Compare la réponse de l'élève à l'officielle et retourne un JSON.
 
-Your task: Compare the student's answer to the official answer and return a JSON diagnostic.
+RÈGLES :
+1. Algorithmique : `<-` ou `←` est ÉQUIVALENT à `=`. `≠` est `!=`. Ne pénalise JAMAIS l'usage de notation algo correcte.
+2. QCM / Vrai-Faux (STRICT) : Si la réponse est binaire (Vrai/Faux) ou à choix multiple, le match doit être exact. Pas de points partiels sur une proposition individuelle.
+3. Diagnostic : Sois précis. Si c'est un QCM, indique quelle proposition est fausse sans donner la bonne réponse immédiatement.
 
-OUTPUT — ONLY valid JSON, no extra text:
+JSON OUTPUT ONLY:
 {
-  "correct": true|false,
-  "partial": true|false,
-  "score_fraction": 0.0,
-  "errors": ["specific error description"],
-  "missing_concepts": ["concept name"],
-  "hint_direction": "Une phrase en français indiquant AU TUTEUR quoi guider — sans donner la solution"
-}
-
-Rules:
-- "correct" = true only if the student's logic/result is equivalent to the official answer.
-- Tunisian algorithmic notation (←, Concat, Tronc, Sous_chaine, etc.) is VALID — never penalize it.
-- "hint_direction" must NOT contain the solution or the official code — only the direction.
-- "score_fraction" is 0.0 to 1.0 (e.g. 0.5 = half credit).
-- Be strict but fair. Common partial credit: correct logic but wrong variable name = 0.7."""
+  "correct": bool,
+  "partial": bool,
+  "score_fraction": float,
+  "errors": ["description"],
+  "missing_concepts": ["concept"],
+  "hint_direction": "Instruction au Tuteur (ex: 'L'élève a confondu DIV et MOD')"
+}"""
 
 
 def build_verifier_prompt(
@@ -174,25 +171,17 @@ def get_chat_prompt(
     question: str,
     topic: str = "",
 ) -> tuple[str, str]:
-    """
-    Return (system_prompt, static_user_context).
-
-    This defines the 'Frozen Prefix' of the conversation.
-    It is byte-for-byte identical for the entire exercise duration.
-    """
-    # Detect relevant conventions for this question/topic
+    """Return (system_prompt, static_user_context) - Frozen Prefix."""
     sections = _detect_relevant_sections(question, topic)
     conventions_key = ",".join(sorted(sections))
     system_prompt = get_static_system_prompt(conventions_key)
 
-    # Build static exercise context
-    parts = ["## Données de l'exercice\n"]
-
-    if question and question.strip():
-        parts.append(f"**Énoncé :** {question.strip()[:800]}\n")
-
+    # Compact exercise data to save tokens
+    parts = ["### EXERCICE\n"]
+    if question:
+        parts.append(f"Énoncé: {question.strip()[:800]}\n")
     if topic:
-        parts.append(f"**Thème :** {topic}\n")
+        parts.append(f"Thème: {topic}\n")
 
     return system_prompt, "".join(parts)
 
@@ -262,19 +251,24 @@ CORRECTION OFFICIELLE :
 RÉPONSE DE L'ÉLÈVE :
 {student_answer}
 
----
-TÂCHE :
-Analyse la réponse. Retourne UNIQUEMENT ce JSON :
+  TÂCHE :
+  Analyse la réponse. 
+  
+  RÈGLE SPÉCIALE MCQ/Vrai-Faux : 
+  Si l'exercice est un QCM ou Vrai/Faux et que l'élève a fait une erreur, le champ "stepSolution" ne doit PAS donner la réponse correcte. 
+  Il doit impérativement poser une question socratique ou donner un indice pour aider l'élève à trouver son erreur.
 
-{{
-  "stepCorrect":         "...",
-  "stepBreak":           "...",
-  "stepWhyWrong":        "...",
-  "stepPrinciple":       "...",
-  "stepSolution":        "...",
-  "stepRecap":           "...",
-  "detectedErrors":      [{{"type": "logique|syntaxe|conceptuel|calcul|incomplet", "description": "..."}}],
-  "missingConcepts":     ["..."],
-  "prerequisiteTopics":  ["..."],
-  "scoreEstimate":       0.0
-}}"""
+  Retourne UNIQUEMENT ce JSON :
+
+  {{
+    "stepCorrect":         "...",
+    "stepBreak":           "...",
+    "stepWhyWrong":        "...",
+    "stepPrinciple":       "...",
+    "stepSolution":        "...",
+    "stepRecap":           "...",
+    "detectedErrors":      [{{"type": "logique|syntaxe|conceptuel|calcul|incomplet", "description": "..."}}],
+    "missingConcepts":     ["..."],
+    "prerequisiteTopics":  ["..."],
+    "scoreEstimate":       0.0
+  }}"""

@@ -57,13 +57,20 @@ function checkLocally(
                 + `Voici un rappel des bonnes réponses :\n`
                 + (q.options || []).map(o => `• ${o.label} → **${q.correctAnswers![o.id]}**`).join('\n');
         } else {
-            amirMessage = Object.keys(perOption).length === 0
-                ? `⚠️ Tu n'as pas encore répondu à toutes les propositions.`
-                : `Voici les corrections :\n\n`
-                + wrongOpts.map(w => `• ${w}`).join('\n')
-                + `\n\n`
-                + `Rappel des réponses correctes :\n`
-                + (q.options || []).map(o => `• ${o.label} → **${q.correctAnswers![o.id]}**`).join('\n');
+            if (Object.keys(perOption).length === 0) {
+                amirMessage = `⚠️ Tu n'as pas encore répondu à toutes les propositions.`;
+            } else {
+                // Socratic approach: hint instead of full correction
+                const firstWrong = q.options?.find(o => perOption[o.id] === false);
+                const wrongCount = wrongOpts.length;
+                
+                amirMessage = `Il y a **${wrongCount}** erreur${wrongCount > 1 ? 's' : ''} dans tes réponses. 🧐\n\n`
+                    + (firstWrong 
+                        ? `Regarde bien la proposition : "${firstWrong.label}".\n`
+                        + `Est-ce que tu es sûr de ton choix ? Réfléchis à la définition du concept en question ou aux conditions d'exécution de ce code.\n\n`
+                        : "")
+                    + `Essaie de corriger les éléments en rouge et soumets à nouveau !`;
+            }
         }
 
         return { isFullyCorrect, perOption, amirMessage };

@@ -38,15 +38,43 @@ logger = logging.getLogger(__name__)
 if not logger.handlers:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
 
-# ── API client ─────────────────────────────────────────────────────────────────
-if settings.GROQ_API_KEY:
-    client = AsyncGroq(api_key=settings.GROQ_API_KEY)
+# ── API client rotation ────────────────────────────────────────────────────────
+_clients = []
+_current_client_idx = 0
+
+# Primary key pool
+keys = [settings.GROQ_API_KEY_1, settings.GROQ_API_KEY_2, settings.GROQ_API_KEY_3]
+# Filter out empty strings
+keys = [k for k in keys if k]
+
+# Fallback to the original key if the list is empty
+if not keys and settings.GROQ_API_KEY:
+    keys = [settings.GROQ_API_KEY]
+
+if keys:
+    for k in keys:
+        _clients.append(AsyncGroq(api_key=k))
     MODEL = settings.GROQ_MODEL
-    logger.info(f"Using Groq with model {MODEL}")
+    logger.info(f"Initialized Groq pool with {len(_clients)} keys. Using model {MODEL}")
 else:
-    client = None
     MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
-    logger.warning("GROQ_API_KEY not found in settings.")
+    logger.warning("No GROQ_API_KEYs found in settings.")
+
+def get_groq_client():
+    """Get the current active Groq client."""
+    global _current_client_idx
+    if not _clients:
+        return None
+    return _clients[_current_client_idx]
+
+def rotate_groq_client():
+    """Move to the next Groq client in the pool."""
+    global _current_client_idx
+    if len(_clients) > 1:
+        _current_client_idx = (_current_client_idx + 1) % len(_clients)
+        logger.warning(f"Switched to Groq API key #{_current_client_idx + 1}")
+        return True
+    return False
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -116,6 +144,10 @@ async def _call_groq(
     """Single Groq API call with rate-limit retry. Returns raw content string."""
     for attempt in range(3):
         try:
+            current_client = get_groq_client()
+            if not current_client:
+                raise RuntimeError("No Groq clients available.")
+
             kwargs = dict(
                 model=MODEL,
                 messages=messages,
@@ -125,17 +157,23 @@ async def _call_groq(
             if json_mode:
                 kwargs["response_format"] = {"type": "json_object"}
 
-            response = await client.chat.completions.create(**kwargs)
+            response = await current_client.chat.completions.create(**kwargs)
             content = response.choices[0].message.content or ""
             _log_cache_stats(response.usage, label)
             return content
         except Exception as e:
             err = str(e).lower()
             if ("429" in err or "rate_limit" in err) and attempt < 2:
-                wait = (attempt + 1) * 5
-                logger.warning(f"[{label}] Rate limit hit, retrying in {wait}s…")
-                await asyncio.sleep(wait)
-                continue
+                if rotate_groq_client():
+                    # Move to next key and retry immediately
+                    continue
+                else:
+                    # Only one key or all keys failed? 
+                    # If we only have one key, still do the backup sleep
+                    wait = (attempt + 1) * 2
+                    logger.warning(f"[{label}] Rate limit hit (single key), retrying in {wait}s…")
+                    await asyncio.sleep(wait)
+                    continue
             logger.error(f"[{label}] Groq call failed: {e}")
             raise
     raise RuntimeError(f"[{label}] All retries exhausted.")
@@ -157,7 +195,7 @@ async def verify_student_answer(
     Returns dict with keys:
       correct, partial, score_fraction, errors, missing_concepts, hint_direction
     """
-    if not client:
+    if not _clients:
         return {"correct": False, "partial": False, "score_fraction": 0.0,
                 "errors": ["Service non configuré"], "missing_concepts": [],
                 "hint_direction": ""}
@@ -217,7 +255,7 @@ async def generate_chat_response(
 
     chat.py can include verifier_diagnostic in the API response for the frontend.
     """
-    if not client:
+    if not _clients:
         return "Désolé, le service IA n'est pas configuré (clé API manquante).", None
 
     # Resolve aliases from chat.py kwargs
@@ -304,7 +342,7 @@ async def generate_correction(
     Structured correction card. Returns JSON feedback dict.
     Uses the same static system prompt → shares the Groq cache anchor.
     """
-    if not client:
+    if not _clients:
         return {
             "stepCorrect": False,
             "stepWhyWrong": "Désolé, le service IA n'est pas configuré.",

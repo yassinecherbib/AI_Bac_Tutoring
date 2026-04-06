@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     # Cerebras AI
     CEREBRAS_API_KEY: str
     GROQ_API_KEY: str
+    GROQ_API_KEY_1: str = ""
+    GROQ_API_KEY_2: str = ""
+    GROQ_API_KEY_3: str = ""
     GROQ_MODEL: str = "meta-llama/llama-4-scout-17b-16e-instruct"
 
     # Pinecone (RAG)
