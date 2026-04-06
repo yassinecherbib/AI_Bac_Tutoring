@@ -1,15 +1,20 @@
 """
 AI Service — meta-llama/llama-4-scout-17b-16e-instruct via Groq
 
-Cache-friendly message assembly (Groq Automatic Prompt Caching):
-  Groq caches the FIRST 1 024+ token prefix when it is byte-for-byte identical.
-  We guarantee this by:
-    1. System message = STATIC_SYSTEM_PROMPT (loaded once at import, never mutated).
-    2. Dynamic exercise context always goes into a leading 'user' message.
-    3. Conversation history follows.
-    4. The current student message is last.
+Two-agent architecture:
+  1. Verifier (temp=0.0, max_tokens=300)
+     - Receives: question + student_answer + official_answer
+     - Returns: structured diagnostic (correct/errors/score/hint_direction)
+     - The ONLY agent that sees the official answer
 
-  Expected response: usage.prompt_tokens_details.cached_tokens > 0 from the 2nd call onward.
+  2. Tutor (temp=0.5, max_tokens=600)
+     - Receives: question + student_answer + Verifier's diagnostic (NOT the raw answer)
+     - Returns: Socratic reply in JSON {"tutor_reply": "...", "leaked_solution": false}
+     - Never has access to the official answer → true Socratic guidance
+
+Groq cache strategy:
+  System message = frozen string per topic (conventions injected once) → cache hit on every turn.
+  All dynamic data goes in user messages after the system anchor.
 """
 
 import asyncio
@@ -22,15 +27,18 @@ from groq import AsyncGroq
 from app.config import settings
 from app.prompts.prompt_builder import (
     get_chat_prompt,
+    format_verifier_signal,
     get_amir_correction_system_prompt,
     build_correction_prompt,
+    build_verifier_prompt,
+    _VERIFIER_SYSTEM_PROMPT,
 )
 
 logger = logging.getLogger(__name__)
 if not logger.handlers:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
 
-# ── 1. API CONNECTION ──────────────────────────────────────────────────────────
+# ── API client ─────────────────────────────────────────────────────────────────
 if settings.GROQ_API_KEY:
     client = AsyncGroq(api_key=settings.GROQ_API_KEY)
     MODEL = settings.GROQ_MODEL
@@ -41,43 +49,38 @@ else:
     logger.warning("GROQ_API_KEY not found in settings.")
 
 
-# ── 2. HELPERS ─────────────────────────────────────────────────────────────────
+# ── Helpers ────────────────────────────────────────────────────────────────────
 
-def _log_cache_stats(usage) -> None:
-    """Log Groq prompt-caching stats for monitoring."""
+def _log_cache_stats(usage, label: str = "") -> None:
+    """Log Groq prompt-caching stats."""
     try:
         total = getattr(usage, "prompt_tokens", 0)
         details = getattr(usage, "prompt_tokens_details", None)
         cached = getattr(details, "cached_tokens", 0) if details else 0
         completion = getattr(usage, "completion_tokens", 0)
+        tag = f"[{label}] " if label else ""
         if cached > 0:
             pct = round(cached / total * 100) if total else 0
             logger.info(
-                f"[Groq Cache] HIT ✅  cached={cached}/{total} tokens ({pct}% saved)"
+                f"[Groq Cache] {tag}HIT ✅  cached={cached}/{total} ({pct}% saved)"
                 f" | output={completion}"
             )
         else:
             logger.info(
-                f"[Groq Cache] MISS ❌  prompt={total} tokens (no cache)"
-                f" | output={completion}"
+                f"[Groq Cache] {tag}MISS ❌  prompt={total} | output={completion}"
             )
     except Exception:
-        pass  # Never let logging crash a response
+        pass
 
 
 def _safe_extract_reply(content: str) -> tuple[str, bool]:
-    """
-    Parse Groq's response and return (tutor_reply, leaked_solution).
-    Falls back to raw content on JSON parse failure.
-    """
-    PLACEHOLDER_SIGNS = [
+    """Parse tutor JSON response → (reply, leaked)."""
+    PLACEHOLDERS = [
         "your socratic response here",
         "ta réponse socratique ici",
-        "your answer here",
         "output format",
         "mandatory",
     ]
-
     try:
         json_str = content
         if "```json" in content:
@@ -93,113 +96,204 @@ def _safe_extract_reply(content: str) -> tuple[str, bool]:
         reply = data.get("tutor_reply", "")
         leaked = bool(data.get("leaked_solution", False))
 
-        # Guard: model echoed the prompt template
-        if reply and any(p in reply.lower() for p in PLACEHOLDER_SIGNS):
-            logger.warning("tutor_reply looks like a leaked prompt placeholder — discarding.")
+        if reply and any(p in reply.lower() for p in PLACEHOLDERS):
+            logger.warning("tutor_reply looks like a leaked placeholder — discarding.")
             reply = ""
 
-        if reply:
-            return reply, leaked
-        logger.warning("tutor_reply empty after JSON parse; returning raw content.")
-        return content, leaked
-
+        return (reply, leaked) if reply else (content, leaked)
     except (json.JSONDecodeError, AttributeError, KeyError):
-        logger.warning("AI did not return valid JSON. Returning raw content.")
+        logger.warning("Tutor did not return valid JSON. Returning raw content.")
         return content, False
 
 
-# ── 3. CHAT RESPONSE (Cache-friendly) ─────────────────────────────────────────
+async def _call_groq(
+    messages: list,
+    temperature: float,
+    max_tokens: int,
+    label: str = "",
+    json_mode: bool = True,
+) -> str:
+    """Single Groq API call with rate-limit retry. Returns raw content string."""
+    for attempt in range(3):
+        try:
+            kwargs = dict(
+                model=MODEL,
+                messages=messages,
+                max_tokens=max_tokens,
+                temperature=temperature,
+            )
+            if json_mode:
+                kwargs["response_format"] = {"type": "json_object"}
+
+            response = await client.chat.completions.create(**kwargs)
+            content = response.choices[0].message.content or ""
+            _log_cache_stats(response.usage, label)
+            return content
+        except Exception as e:
+            err = str(e).lower()
+            if ("429" in err or "rate_limit" in err) and attempt < 2:
+                wait = (attempt + 1) * 5
+                logger.warning(f"[{label}] Rate limit hit, retrying in {wait}s…")
+                await asyncio.sleep(wait)
+                continue
+            logger.error(f"[{label}] Groq call failed: {e}")
+            raise
+    raise RuntimeError(f"[{label}] All retries exhausted.")
+
+
+# ── Agent 1: Verifier (temp=0) ─────────────────────────────────────────────────
+
+async def verify_student_answer(
+    question: str,
+    student_answer: str,
+    official_answer: str,
+) -> dict:
+    """
+    Verifier agent — temperature=0 for deterministic, reproducible grading.
+
+    Receives the official answer (the ONLY agent that does).
+    Returns a structured diagnostic used by the Tutor agent.
+
+    Returns dict with keys:
+      correct, partial, score_fraction, errors, missing_concepts, hint_direction
+    """
+    if not client:
+        return {"correct": False, "partial": False, "score_fraction": 0.0,
+                "errors": ["Service non configuré"], "missing_concepts": [],
+                "hint_direction": ""}
+
+    if not official_answer or not official_answer.strip():
+        logger.warning("[Verifier] No official answer provided, skipping verification.")
+        return None
+
+    messages = [
+        {"role": "system", "content": _VERIFIER_SYSTEM_PROMPT},
+        {"role": "user",   "content": build_verifier_prompt(
+            question=question,
+            student_answer=student_answer,
+            official_answer=official_answer,
+        )},
+    ]
+
+    try:
+        raw = await _call_groq(
+            messages=messages,
+            temperature=0.0,
+            max_tokens=350,
+            label="Verifier",
+            json_mode=True,
+        )
+        # Extract JSON
+        m = re.search(r"(\{.*\})", raw, re.DOTALL)
+        diagnostic = json.loads(m.group(1) if m else raw)
+        logger.info(
+            f"[Verifier] correct={diagnostic.get('correct')}, "
+            f"score={diagnostic.get('score_fraction', 0):.0%}, "
+            f"errors={diagnostic.get('errors', [])}"
+        )
+        return diagnostic
+    except Exception as e:
+        logger.error(f"[Verifier] Failed to parse diagnostic: {e}")
+        return None
+
+
+# ── Agent 2: Tutor (temp=0.5) — Verifier→Tutor orchestration ──────────────────
+
 async def generate_chat_response(
     question: str = "",
     student_message: str = "",
     chat_history: list = None,
     official_correction: str = None,
+    topic: str = "",
     **kwargs,
-) -> str:
+) -> tuple[str, dict | None]:
     """
-    Generate a Socratic tutor response.
+    Orchestrate Verifier → Tutor and return (reply, verifier_diagnostic).
 
-    Message layout (cache-optimised):
-      [0] system      → STATIC_SYSTEM_PROMPT         ← Groq cache anchor
-      [1] user        → exercise context block        ← dynamic, but first after system
-      [2..N] history  → previous turns
-      [N+1] user      → current student message
+    Flow:
+      1. Verifier evaluates student_answer against official_answer  (temp=0)
+      2. Tutor receives Verifier's diagnostic — NOT the raw answer  (temp=0.5)
+      3. Returns (tutor_reply_str, verifier_diagnostic_dict)
 
-    The system prefix (slot 0) is byte-identical on every call → cache hits.
+    chat.py can include verifier_diagnostic in the API response for the frontend.
     """
     if not client:
-        return "Désolé, le service IA n'est pas configuré (clé API manquante)."
+        return "Désolé, le service IA n'est pas configuré (clé API manquante).", None
 
-    # Resolve argument aliases (chat.py passes keyword variants)
-    msg = student_message or kwargs.get("user_message") or ""
-    history = chat_history or kwargs.get("history") or []
-    q = question or kwargs.get("student_work") or ""
+    # Resolve aliases from chat.py kwargs
+    msg        = student_message or kwargs.get("user_message") or ""
+    history    = chat_history    or kwargs.get("history")       or []
+    q          = question        or kwargs.get("student_work")  or ""
     correction = official_correction or kwargs.get("ai_correction") or ""
-    max_tokens = kwargs.get("max_tokens", 600)  # Reduced: tutor replies are short
+    max_tokens = kwargs.get("max_tokens", 600)
 
-    # 1. Get static system prompt + dynamic user context (NEW tuple API)
-    system_prompt, user_context = get_chat_prompt(
+    # ── Step 1: Verifier ───────────────────────────────────────────────────────
+    verifier_diagnostic = None
+    if correction and correction.strip():
+        try:
+            verifier_diagnostic = await verify_student_answer(
+                question=q,
+                student_answer=msg,
+                official_answer=correction,
+            )
+        except Exception as e:
+            logger.warning(f"Verifier failed, proceeding without diagnostic: {e}")
+
+    # ── Step 2: Build Frozen Prefix (System + Exercise Data) ──────────────────
+    # This block is byte-for-byte identical for the entire exercise.
+    system_prompt, exercise_context = get_chat_prompt(
         question=q,
-        student_answer=msg,
-        official_correction=correction,
+        topic=topic or kwargs.get("topic", ""),
     )
 
-    # 2. Assemble messages — system MUST be first, context MUST be second
+    # ── Step 3: Assemble Tutor messages ───────────────────────────────────────
+    # Flow: System -> Exercise Definition -> Immutable History -> Current Turn
     messages = [
-        {"role": "system", "content": system_prompt},   # ← static cache anchor
-        {"role": "user",   "content": user_context},    # ← dynamic exercise data
+        {"role": "system", "content": system_prompt},   # Static rules
+        {"role": "user",   "content": exercise_context}, # Static exercise def
     ]
 
-    # 3. Append conversation history
-    if history:
-        for m in history:
-            role = "user" if m.get("role", "").upper() == "USER" else "assistant"
-            content = m.get("content", "")
-            if content.strip():
-                messages.append({"role": role, "content": content})
+    # Add immutable history (no re-formatting)
+    for m in history:
+        role = "user" if m.get("role", "").upper() == "USER" else "assistant"
+        content = m.get("content", "")
+        if content.strip():
+            messages.append({"role": role, "content": content})
 
-    # 4. Append the current student message
-    messages.append({"role": "user", "content": msg})
+    # Add current turn with the only dynamic 'per-turn' content at the very end
+    turn_prefix = format_verifier_signal(verifier_diagnostic)
+    messages.append({"role": "user", "content": f"{turn_prefix}{msg}"})
 
-    # 5. Call Groq (retry on rate-limit)
-    for attempt in range(3):
-        try:
-            response = await client.chat.completions.create(
-                model=MODEL,
-                messages=messages,
-                max_tokens=max_tokens,
-                temperature=0.7,
-                response_format={"type": "json_object"},
-            )
-            content = response.choices[0].message.content or ""
+    # ── Step 4: Tutor call (temp=0.5) ─────────────────────────────────────────
+    try:
+        raw = await _call_groq(
+            messages=messages,
+            temperature=0.5,
+            max_tokens=400,  # Tightened for brevity and cost
+            label="Tutor",
+            json_mode=True,
+        )
+    except Exception:
+        return (
+            "Je rencontre une petite difficulté technique. Peux-tu reformuler ta question ?",
+            verifier_diagnostic,
+        )
 
-            # Log caching stats
-            _log_cache_stats(response.usage)
+    reply, leaked = _safe_extract_reply(raw)
 
-            reply, leaked = _safe_extract_reply(content)
+    if leaked:
+        logger.warning("[Tutor] leak flag set — returning anti-leak fallback.")
+        return (
+            "Oups ! J'ai failli te donner la réponse directe. 😉 "
+            "Essayons de décomposer le problème. Quel est ton premier réflexe ?",
+            verifier_diagnostic,
+        )
 
-            if leaked:
-                logger.warning("AI detected its own solution leak. Using fallback.")
-                return (
-                    "Oups ! J'ai failli te donner la réponse directe. 😉 "
-                    "Essayons plutôt de décomposer le problème ensemble. "
-                    "Quel est ton premier réflexe pour cette question ?"
-                )
-
-            return reply
-
-        except Exception as e:
-            err_msg = str(e).lower()
-            if ("429" in err_msg or "rate_limit" in err_msg) and attempt < 2:
-                await asyncio.sleep((attempt + 1) * 5)
-                continue
-            logger.error(f"Error generating chat response: {e}")
-            return "Je rencontre une petite difficulté technique. Peux-tu reformuler ta question ?"
-
-    return "Je rencontre une petite difficulté technique. Peux-tu reformuler ta question ?"
+    return reply, verifier_diagnostic
 
 
-# ── 4. CORRECTION ENGINE ───────────────────────────────────────────────────────
+# ── Correction engine (unchanged flow) ────────────────────────────────────────
+
 async def generate_correction(
     exercise: dict,
     official: dict,
@@ -207,7 +301,7 @@ async def generate_correction(
     **kwargs,
 ) -> dict:
     """
-    Structured correction. Returns a dictionary with JSON feedback.
+    Structured correction card. Returns JSON feedback dict.
     Uses the same static system prompt → shares the Groq cache anchor.
     """
     if not client:
@@ -239,40 +333,37 @@ async def generate_correction(
         {"role": "user",   "content": user_prompt},
     ]
 
-    for attempt in range(3):
-        try:
-            response = await client.chat.completions.create(
-                model=MODEL,
-                messages=messages,
-                max_tokens=1000,
-                temperature=0.1,
-                response_format={"type": "json_object"},
-            )
-            raw_content = response.choices[0].message.content or ""
-            _log_cache_stats(response.usage)
-            break
-        except Exception as e:
-            err_msg = str(e).lower()
-            if ("429" in err_msg or "rate_limit" in err_msg) and attempt < 2:
-                await asyncio.sleep((attempt + 1) * 5)
-                continue
-            raise e
+    try:
+        raw = await _call_groq(
+            messages=messages,
+            temperature=0.1,
+            max_tokens=1000,
+            label="Correction",
+            json_mode=True,
+        )
+    except Exception as e:
+        logger.error(f"[Correction] call failed: {e}")
+        return {
+            "stepCorrect": False,
+            "stepWhyWrong": "Désolé, l'IA est temporairement indisponible.",
+            "detectedErrors": ["Erreur API"],
+            "scoreEstimate": 0.0,
+            "tutor_hint": "Réessaie dans quelques secondes.",
+        }
 
     try:
-        json_match = re.search(r"(\{.*\})", raw_content, re.DOTALL)
-        if json_match:
-            return json.loads(json_match.group(1))
-        return json.loads(raw_content)
+        m = re.search(r"(\{.*\})", raw, re.DOTALL)
+        return json.loads(m.group(1) if m else raw)
     except (json.JSONDecodeError, AttributeError):
-        logger.error(f"Failed to parse JSON from correction: {raw_content[:200]}...")
+        logger.error(f"[Correction] JSON parse failed: {raw[:200]}")
         return {
             "stepCorrect": False,
             "stepWhyWrong": "Désolé, l'IA a rencontré un problème de formatage.",
-            "detectedErrors": ["Format de réponse invalide"],
+            "detectedErrors": ["Format invalide"],
             "scoreEstimate": 0.0,
-            "tutor_hint": "L'IA a eu du mal à formater sa réponse, mais continue tes efforts !",
+            "tutor_hint": "Continue tes efforts !",
         }
 
 
-# Keep alias for backward compatibility
+# ── Backward compat alias ──────────────────────────────────────────────────────
 generate_response = generate_chat_response

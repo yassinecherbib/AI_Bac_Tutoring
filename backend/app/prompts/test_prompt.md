@@ -33,52 +33,10 @@ You are specialized in the **Tunisian Bac Scientifique — Informatique** subjec
 
 ---
 
-## Official Algorithm ↔ Python Conventions
-*(Source: Guide Implémentation Python 2024/2025 — Ministère de l'Éducation Tunisien — mandatory reference)*
+## Algorithm ↔ Python Conventions
+*(Only the conventions relevant to this exercise are shown below — injected dynamically.)*
 
-### I/O
-| Algorithm | Python |
-|---|---|
-| `Écrire("msg", x)` | `print("msg", x)` |
-| `Lire(x)` | `x = input()` |
-| `Valeur(ch)` | `int(ch)` or `float(ch)` |
-| `Convch(x)` | `str(x)` |
-
-> All `input()` returns `str` by default — conversion is always required.
-
-### String Functions
-| Algorithm | Python |
-|---|---|
-| `Long(ch)` | `len(ch)` |
-| `Estnum(ch)` | `ch.isdecimal()` |
-| `Majus(ch)` | `ch.upper()` |
-| `Pos(ch1, ch2)` | `ch2.find(ch1)` — returns -1 if not found |
-| `Sous_chaine(ch, d, f)` | `ch[d:f]` |
-| `Effacer(ch, d, f)` | `ch[:d] + ch[f:]` |
-
-### Math Functions
-| Algorithm | Python |
-|---|---|
-| `Abs(x)` | `abs(x)` |
-| `Arrondi(x)` | `round(x)` |
-| `RacineCarré(x)` | `math.sqrt(x)` — requires `import math` |
-| `Aléa(vi, vf)` | `random.randint(vi, vf)` — requires `import random` |
-| `Ent(x)` | `int(x)` |
-
-### Control Structures
-| Algorithm | Python |
-|---|---|
-| `Si Cond Alors … Sinon … FinSi` | `if … else …` |
-| `Selon var Valeur: … FinSelon` | `match var: case …` (Python 3.10+) |
-| `Pour i de d à f Faire … FinPour` | `for i in range(d, f+1):` |
-| `Tant que Cond Faire … FinTantQue` | `while condition:` |
-| `Répéter … Jusqu'à Cond` | `while True: … if cond: break` |
-
-> `range(d, f+1)` — upper bound is excluded in Python, always add +1.
-
-### Functions vs Procedures
-- **Fonction**: has a `return` value → `def Nom(params): … return result`
-- **Procédure**: no return value → `def Nom(params): …`
+{{CONVENTIONS}}
 
 ---
 

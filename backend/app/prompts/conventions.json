@@ -1,0 +1,67 @@
+{
+  "io": {
+    "title": "Entrées / Sorties (I/O)",
+    "keywords": ["lire", "écrire", "input", "print", "valeur", "convch", "saisir"],
+    "note": "Tout input() retourne str — la conversion est toujours obligatoire.",
+    "mappings": [
+      { "algo": "Écrire(\"msg\", x)", "python": "print(\"msg\", x)" },
+      { "algo": "Lire(x)",            "python": "x = input()" },
+      { "algo": "Valeur(ch)",         "python": "int(ch)  ou  float(ch)" },
+      { "algo": "Convch(x)",          "python": "str(x)" }
+    ]
+  },
+  "strings": {
+    "title": "Fonctions sur les chaînes",
+    "keywords": ["chaîne", "chaine", "long", "estnum", "majus", "pos", "sous_chaine", "sous-chaine", "effacer", "concat", "concaténer", "caractère", "caractere", "string", "longueur"],
+    "mappings": [
+      { "algo": "Long(ch)",             "python": "len(ch)" },
+      { "algo": "Estnum(ch)",           "python": "ch.isdecimal()" },
+      { "algo": "Majus(ch)",            "python": "ch.upper()" },
+      { "algo": "Pos(ch1, ch2)",        "python": "ch2.find(ch1)  — retourne -1 si absent" },
+      { "algo": "Sous_chaine(ch, d, f)","python": "ch[d:f]" },
+      { "algo": "Effacer(ch, d, f)",    "python": "ch[:d] + ch[f:]" },
+      { "algo": "Concat(ch1, ch2)",     "python": "ch1 + ch2  (Concat est valide au bac)" }
+    ]
+  },
+  "math": {
+    "title": "Fonctions mathématiques",
+    "keywords": ["sqrt", "racine", "abs", "arrondi", "aléa", "alea", "ent", "math", "random", "entier", "partie entière"],
+    "mappings": [
+      { "algo": "Abs(x)",          "python": "abs(x)" },
+      { "algo": "Arrondi(x)",      "python": "round(x)" },
+      { "algo": "RacineCarré(x)",  "python": "math.sqrt(x)  — nécessite import math" },
+      { "algo": "Aléa(vi, vf)",    "python": "random.randint(vi, vf)  — nécessite import random" },
+      { "algo": "Ent(x)",          "python": "int(x)" }
+    ]
+  },
+  "control": {
+    "title": "Structures de contrôle",
+    "keywords": ["pour", "tant que", "tantque", "répéter", "jusqu'à", "jusqua", "si", "selon", "boucle", "loop", "range", "itér", "iter", "condition"],
+    "note": "range(d, f+1) — la borne supérieure est exclue en Python, toujours ajouter +1.",
+    "mappings": [
+      { "algo": "Si Cond Alors … Sinon … FinSi",    "python": "if … else …" },
+      { "algo": "Selon var Valeur: … FinSelon",      "python": "match var: case … (Python 3.10+)" },
+      { "algo": "Pour i de d à f Faire … FinPour",   "python": "for i in range(d, f+1):" },
+      { "algo": "Tant que Cond Faire … FinTantQue",  "python": "while condition:" },
+      { "algo": "Répéter … Jusqu'à Cond",            "python": "while True: … if cond: break" }
+    ]
+  },
+  "functions": {
+    "title": "Fonctions vs Procédures",
+    "keywords": ["fonction", "procédure", "procedure", "def", "return", "retourne", "paramètre", "parametre", "appel"],
+    "rules": [
+      "Fonction : possède un return  →  def Nom(params): … return résultat",
+      "Procédure : pas de return  →  def Nom(params): …"
+    ]
+  },
+  "arrays": {
+    "title": "Tableaux",
+    "keywords": ["tableau", "array", "liste", "list", "indice", "index", "tri", "sort", "max", "min"],
+    "rules": [
+      "Déclaration : T = [0] * n  (tableau de n éléments initialisés à 0)",
+      "Accès : T[i]  (indices de 0 à n-1)",
+      "Affichage : toujours élément par élément — print(T) est INTERDIT au bac",
+      "Taille : len(T)"
+    ]
+  }
+}

@@ -17,10 +17,8 @@ async def get_chat_history(
 ):
     """Get full chat history for a correction."""
     if correction_id.startswith("practice-"):
-        # Practice mode is stateless, no DB history
         return {"messages": []}
 
-    # Verify correction exists
     correction = (
         db.table("ai_corrections").select("id").eq("id", correction_id).execute()
     )
@@ -34,7 +32,6 @@ async def get_chat_history(
         .order("created_at")
         .execute()
     )
-
     return {"messages": result.data}
 
 
@@ -45,36 +42,54 @@ async def send_chat_message(
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """Send a follow-up question. AI responds using the correction context."""
-    
-    # 1. Fetch context (from DB or from payload for Practice Mode)
-    student_work = data.student_work
-    ai_correction = data.ai_correction
-    official_correction = data.official_correction
-    question_text = ""
+    """
+    Send a follow-up message.
+    Returns the assistant message plus optional verifier diagnostic signals.
 
+    Response shape:
+      {
+        "role": "ASSISTANT",
+        "content": "...",
+        "correction_id": "...",
+        "verifier_signals": {          # null if verifier wasn't run
+          "correct": bool,
+          "partial": bool,
+          "score_fraction": float,
+          "errors": [...],
+          "missing_concepts": [...],
+          "hint_direction": "..."
+        }
+      }
+    """
+    student_work      = data.student_work
+    ai_correction     = data.ai_correction
+    official_correction = data.official_correction
+    question_text     = ""
+    topic             = ""
+    history_data      = []
+
+    # ── Practice mode ─────────────────────────────────────────────────────────
     if correction_id.startswith("practice-"):
-        # For practice mode, we rely on the payload but can extract the exercise ID if needed
-        # We don't save history to DB for practice to keep it fast/stateless
-        # But we still want to provide a response.
         exercise_id = correction_id.replace("practice-", "")
         if not official_correction or not question_text:
             try:
-                ex_res = db.table("exercises").select("*, official_corrections(*)").eq("id", exercise_id).execute()
+                ex_res = (
+                    db.table("exercises")
+                    .select("*, official_corrections(*)")
+                    .eq("id", exercise_id)
+                    .execute()
+                )
                 if ex_res.data:
                     exercise_data = ex_res.data[0]
                     question_text = exercise_data.get("question_text", "")
+                    topic         = exercise_data.get("topic", "")
                     if not official_correction and exercise_data.get("official_corrections"):
                         official_correction = exercise_data["official_corrections"][0].get("content")
             except Exception:
                 pass
-        
-        # We also need a placeholder for history if frontend doesn't provide it
-        # (Frontend should ideally send the history in the messages list if it wants continuity)
-        # For now, let's assume we just handle the current message context.
-        history_data = []
+
+    # ── Regular mode ──────────────────────────────────────────────────────────
     else:
-        # Regular mode - fetch from DB
         correction = (
             db.table("ai_corrections")
             .select("*, submissions(*, exercises(*, official_corrections(*)))")
@@ -84,68 +99,73 @@ async def send_chat_message(
         if not correction.data:
             raise NotFoundError("Correction IA")
 
-        correction_data = correction.data[0]
-        submission_data = correction_data["submissions"]
-        exercise_data = submission_data["exercises"]
-        
+        correction_data  = correction.data[0]
+        submission_data  = correction_data["submissions"]
+        exercise_data    = submission_data["exercises"]
+
         question_text = exercise_data.get("question_text", "")
-        # Use DB values if not provided in payload
+        topic         = exercise_data.get("topic", "")
+
         if not student_work:
-            student_work = submission_data.get("answer_text", "") # Checked table: it's answer_text
+            student_work = submission_data.get("answer_text", "")
         if not ai_correction:
-            # Format correction summary
-            ai_correction = f"Correction: {correction_data.get('step_correct')}\nPoints: {correction_data.get('step_break')}"
-        
+            ai_correction = (
+                f"Correction: {correction_data.get('step_correct')}\n"
+                f"Points: {correction_data.get('step_break')}"
+            )
         if not official_correction and exercise_data.get("official_corrections"):
             official_correction = exercise_data["official_corrections"][0].get("content")
 
-        # 2. Save user message
-        user_message = {
+        # Save user message
+        db.table("chat_messages").insert({
             "correction_id": correction_id,
-            "user_id": current_user["id"],
-            "role": "USER",
-            "content": data.content,
-        }
-        db.table("chat_messages").insert(user_message).execute()
+            "user_id":       current_user["id"],
+            "role":          "USER",
+            "content":       data.content,
+        }).execute()
 
-        # 3. Fetch recent history
+        # Fetch sliding window of recent history (last 5 turns = 10 messages)
         history_res = (
             db.table("chat_messages")
-            .select("*")
+            .select("role, content")
             .eq("correction_id", correction_id)
-            .order("created_at")
+            .order("created_at", desc=True)
             .limit(10)
             .execute()
         )
-        history_data = history_res.data
+        # Reverse to restore chronological order [oldest -> newest] for the AI
+        history_data = history_res.data[::-1]
 
-    # 4. Generate AI response
+    # ── Generate AI response (Verifier → Tutor) ───────────────────────────────
     try:
-        ai_response = await generate_chat_response(
+        ai_response, verifier_diagnostic = await generate_chat_response(
             user_message=data.content,
             history=history_data,
             question=question_text or "Question d'examen",
             student_work=student_work,
             ai_correction=ai_correction,
             official_correction=official_correction,
+            topic=topic,
         )
     except Exception as e:
         raise AIServiceError(f"Service IA indisponible: {str(e)}")
 
-    # 5. Save and return assistant message (only if NOT practice)
+    # ── Persist and return ────────────────────────────────────────────────────
+    base_response = {
+        "role":              "ASSISTANT",
+        "content":          ai_response,
+        "correction_id":   correction_id,
+        "verifier_signals": verifier_diagnostic,   # null-safe; frontend can ignore if null
+    }
+
     if not correction_id.startswith("practice-"):
-        assistant_message = {
+        result = db.table("chat_messages").insert({
             "correction_id": correction_id,
-            "user_id": current_user["id"],
-            "role": "ASSISTANT",
-            "content": ai_response,
-        }
-        result = db.table("chat_messages").insert(assistant_message).execute()
-        return result.data[0]
-    else:
-        # Practice mode return
-        return {
-            "role": "ASSISTANT",
-            "content": ai_response,
-            "correction_id": correction_id
-        }
+            "user_id":       current_user["id"],
+            "role":          "ASSISTANT",
+            "content":       ai_response,
+        }).execute()
+        # Merge DB row with signals so the frontend gets one unified object
+        return {**result.data[0], "verifier_signals": verifier_diagnostic}
+
+    return base_response
