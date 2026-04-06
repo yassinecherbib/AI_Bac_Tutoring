@@ -1,6 +1,9 @@
+import re
+import traceback
 import time
 import logging
 from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
 from app.database import get_db
 from app.schemas.submission import SubmissionCreate
 from app.services.ai_service import generate_chat_response, generate_correction
@@ -31,6 +34,26 @@ async def submit_answer(
     db=Depends(get_db),
 ):
     """Submit an answer for AI correction."""
+    try:
+        return await _submit_answer_impl(data, current_user, db)
+    except Exception as e:
+        # ── Full traceback → uvicorn logs (never silent again) ──────────────
+        logging.error(
+            f"[SubmitAnswer] UNHANDLED EXCEPTION: {type(e).__name__}: {e}\n"
+            + traceback.format_exc()
+        )
+        # Return a JSON error so the frontend always gets a readable response
+        return JSONResponse(
+            status_code=500,
+            content={
+                "detail": f"Erreur interne du serveur: {type(e).__name__}: {str(e)}",
+                "hint": "Vérifie les logs du serveur pour plus de détails.",
+            },
+        )
+
+
+async def _submit_answer_impl(data, current_user, db):
+    """Inner implementation — separated so the outer handler can catch all exceptions."""
     t0 = time.perf_counter()
     is_practice = data.exercise_id.startswith("practice-")
     exercise = None
