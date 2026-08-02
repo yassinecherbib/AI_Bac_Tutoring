@@ -1,16 +1,21 @@
 import re
-import traceback
-import time
+import asyncio
 import logging
 from fastapi import APIRouter, Depends
-from fastapi.responses import JSONResponse
+from app.config import settings
 from app.database import get_db
 from app.schemas.submission import SubmissionCreate
-from app.services.ai_service import generate_chat_response, generate_correction
+from app.services.ai_service import (
+    AIUpstreamError,
+    generate_chat_response,
+    generate_correction,
+)
 from app.utils.auth import get_current_user
 from app.utils.exceptions import NotFoundError, AIServiceError
+from app.utils.request_context import get_request_id
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 def _parse_practice_submission(text: str) -> tuple[str, str, bool]:
@@ -34,109 +39,77 @@ async def submit_answer(
     db=Depends(get_db),
 ):
     """Submit an answer for AI correction."""
-    try:
-        return await _submit_answer_impl(data, current_user, db)
-    except Exception as e:
-        # ── Full traceback → uvicorn logs (never silent again) ──────────────
-        logging.error(
-            f"[SubmitAnswer] UNHANDLED EXCEPTION: {type(e).__name__}: {e}\n"
-            + traceback.format_exc()
-        )
-        # Return a JSON error so the frontend always gets a readable response
-        return JSONResponse(
-            status_code=500,
-            content={
-                "detail": f"Erreur interne du serveur: {type(e).__name__}: {str(e)}",
-                "hint": "Vérifie les logs du serveur pour plus de détails.",
-            },
-        )
-
-
-async def _submit_answer_impl(data, current_user, db):
-    """Inner implementation — separated so the outer handler can catch all exceptions."""
-    t0 = time.perf_counter()
     is_practice = data.exercise_id.startswith("practice-")
     exercise = None
     official = None
-
-    if is_practice:
-        # For practice mode, we don't strictly need the exercise to be in the DB
-        # We'll try to find it, but fallback to metadata
-        result = (
-            db.table("exercises").select("*").eq("id", data.exercise_id).execute()
-        )
-        if result.data:
-            exercise = result.data[0]
-        else:
-            # Synthetic exercise object for RAG
-            exercise = {
-                "id": data.exercise_id,
-                "topic": "Informatique",
-                "question_text": "",  # Context lives in answer_text in legacy flow
-                "exercise_number": 1,  # Default
-                "exam_id": None,
-            }
-            # Try to extract exercise number from ID (e.g., practice-ex2-q2 -> 2)
-            match = re.search(r'ex(\d+)', data.exercise_id)
-            if match:
-                exercise["exercise_number"] = int(match.group(1))
-            elif "probleme" in data.exercise_id:
-                exercise["exercise_number"] = 3
-    else:
-        # Regular flow: Exercise MUST exist in DB
-        result = (
-            db.table("exercises").select("*").eq("id", data.exercise_id).execute()
-        )
-        if not result.data:
-            raise NotFoundError("Exercice")
-        exercise = result.data[0]
-
-    # 2. Retrieve official answer via RAG (Pinecone) → Supabase fallback
     from app.services.rag_service import retrieve_official_answer
 
-    # Get info for year/session (default to 2019 for practice)
+    # 1 & 2. Parallelize: Exercise Lookup + RAG Retrieval
+    async def get_exercise():
+        if is_practice:
+            # Practice questions live in the browser question packs and are not
+            # database entities. Avoid a misleading lookup and all practice DB
+            # writes while still giving the tutor an exercise number.
+            return {
+                "id": data.exercise_id,
+                "topic": "Informatique",
+                "question_text": "",
+                "exercise_number": exercise_number,
+                "exam_id": None,
+            }
+        else:
+            res = await db.table("exercises").select("*").eq("id", data.exercise_id).execute_async()
+            if not res.data:
+                raise NotFoundError("Exercice")
+            return res.data[0]
+
+    # Temporarily set defaults to avoid async ordering issues
     year = 2019
     session = "PRINCIPALE"
-    if is_practice:
-        m_year = re.match(r"^practice-(\d{4})-", data.exercise_id)
-        if m_year:
-            year = int(m_year.group(1))
-    if exercise.get("exam_id"):
-        exam = db.table("exams").select("year, session").eq("id", exercise["exam_id"]).execute()
-        if exam.data:
-            year = exam.data[0].get("year", 2019)
-            session = exam.data[0].get("session", "PRINCIPALE")
+    m_year = re.match(r"^practice-(\d{4})-", data.exercise_id)
+    if m_year: year = int(m_year.group(1))
+    exercise_number = 1
+    m_exercise = re.search(r"(?:^|-)ex(\d+)(?:-|$)", data.exercise_id)
+    if m_exercise:
+        exercise_number = int(m_exercise.group(1))
+    elif "probleme" in data.exercise_id.lower():
+        exercise_number = 3
 
-    rag_result = await retrieve_official_answer(
-        year=year,
-        session=session,
-        exercise_number=exercise.get("exercise_number", 1),
-        question_text=data.answer_text, # Use submitted text containing context
+    # Trigger Exercise lookup + RAG retrieval concurrently (gather = true parallelism)
+    exercise, rag_result = await asyncio.gather(
+        get_exercise(),
+        retrieve_official_answer(
+            year=year,
+            session=session,
+            exercise_number=exercise_number,
+            question_text=data.answer_text,
+        ),
+        return_exceptions=False,
     )
 
+    # 2b. Refine Official Answer if RAG failed or needs specific exercise info
     if rag_result and rag_result.get("answer_text"):
-        # RAG found an answer — use it as the official correction source
         official = {
             "content": rag_result["answer_text"],
             "key_concepts": [c.strip() for c in rag_result.get("key_concepts", "").split(",") if c.strip()],
         }
-        print(f"[RAG] Using Pinecone answer ({rag_result['source']}, score={rag_result['score']:.3f})")
-    else:
-        # Fallback to Supabase official_corrections table
-        official_result = (
-            db.table("official_corrections")
-            .select("*")
-            .eq("exercise_id", data.exercise_id)
-            .execute()
+        logger.info(
+            "practice_rag_answer_selected request_id=%s year=%s exercise=%s source=%s",
+            get_request_id(), year, exercise_number, rag_result.get("source"),
         )
-        if not official_result.data:
-            if is_practice:
-                official = {"content": "Correction indisponible pour cet exercice de pratique.", "key_concepts": []}
-            else:
-                raise NotFoundError("Correction officielle")
+    else:
+        # Fallback to Supabase
+        if is_practice:
+            official = {"content": "", "key_concepts": []}
         else:
+            official_result = await db.table("official_corrections").select("*").eq("exercise_id", data.exercise_id).execute_async()
+            if not official_result.data:
+                raise NotFoundError("Correction officielle")
             official = official_result.data[0]
-            print("[RAG] Fallback to Supabase official_corrections")
+            logger.info(
+                "submission_official_correction_fallback request_id=%s exercise_id=%s",
+                get_request_id(), data.exercise_id,
+            )
 
     # 3. Handle Practice Mode (Skip DB) — tutor chat + RAG key only as internal reference (no JSON rubric)
     if is_practice:
@@ -180,8 +153,20 @@ async def _submit_answer_impl(data, current_user, db):
                     "created_at": now,
                 },
             }
-        except Exception as e:
-            raise AIServiceError(f"Service IA indisponible (Pratique): {str(e)}")
+        except AIUpstreamError as exc:
+            logger.error(
+                "practice_submission_ai_failed request_id=%s stage=%s code=%s",
+                get_request_id(), exc.stage, exc.code,
+            )
+            raise AIServiceError(
+                retryable=exc.retryable,
+            ) from exc
+        except Exception as exc:
+            logger.exception(
+                "practice_submission_unexpected_failure request_id=%s",
+                get_request_id(),
+            )
+            raise AIServiceError() from exc
 
     # 4. Create submission record (Regular workflow)
     submission_data = {
@@ -200,11 +185,26 @@ async def _submit_answer_impl(data, current_user, db):
             official=official,
             student_answer=data.answer_text,
         )
-    except Exception as e:
+    except AIUpstreamError as exc:
         db.table("submissions").update({"status": "FAILED"}).eq(
             "id", submission["id"]
         ).execute()
-        raise AIServiceError(f"Service IA indisponible: {str(e)}")
+        logger.error(
+            "submission_ai_failed request_id=%s stage=%s code=%s",
+            get_request_id(), exc.stage, exc.code,
+        )
+        raise AIServiceError(
+            retryable=exc.retryable,
+        ) from exc
+    except Exception as exc:
+        db.table("submissions").update({"status": "FAILED"}).eq(
+            "id", submission["id"]
+        ).execute()
+        logger.exception(
+            "submission_unexpected_failure request_id=%s",
+            get_request_id(),
+        )
+        raise AIServiceError() from exc
 
     # 6. Store AI response
     correction_data = {
@@ -220,7 +220,7 @@ async def _submit_answer_impl(data, current_user, db):
         "missing_concepts": correction_result.get("missingConcepts", []),
         "prerequisite_topics": correction_result.get("prerequisiteTopics", []),
         "score_estimate": correction_result.get("scoreEstimate"),
-        "model_used": "llama3.1-8b",
+        "model_used": settings.GROQ_MODEL,
     }
     correction_db = db.table("ai_corrections").insert(correction_data).execute()
     correction_db = correction_db.data[0]

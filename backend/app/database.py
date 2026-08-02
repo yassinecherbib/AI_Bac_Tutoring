@@ -3,8 +3,16 @@ Lightweight Supabase client using httpx for PostgREST API.
 Replaces the supabase-py package to avoid build issues on Python 3.14.
 """
 
+import logging
+import time
+
 import httpx
+
 from app.config import settings
+from app.utils.request_context import get_request_id
+
+
+logger = logging.getLogger(__name__)
 
 
 class SupabaseTable:
@@ -70,7 +78,59 @@ class SupabaseTable:
         self._headers = {**self._headers, "Range": f"0-{count - 1}"}
         return self
 
+    def _build_response(
+        self, resp: httpx.Response, start_db: float
+    ) -> "SupabaseResponse":
+        """Convert a response and log only safe PostgREST error metadata."""
+        duration = time.perf_counter() - start_db
+        request_id = get_request_id()
+
+        if resp.is_error:
+            payload = {}
+            try:
+                parsed = resp.json()
+                if isinstance(parsed, dict):
+                    payload = parsed
+            except ValueError:
+                pass
+
+            logger.error(
+                "supabase_request_failed request_id=%s table=%s method=%s "
+                "status=%s code=%s message=%s details=%s hint=%s elapsed=%.4f",
+                request_id,
+                self._table,
+                self._method,
+                resp.status_code,
+                payload.get("code"),
+                payload.get("message"),
+                payload.get("details"),
+                payload.get("hint"),
+                duration,
+            )
+            resp.raise_for_status()
+
+        logger.info(
+            "supabase_request_complete request_id=%s table=%s method=%s "
+            "status=%s elapsed=%.4f",
+            request_id,
+            self._table,
+            self._method,
+            resp.status_code,
+            duration,
+        )
+
+        data = resp.json() if resp.text else []
+        count = None
+        if self._count_mode and "content-range" in resp.headers:
+            range_header = resp.headers["content-range"]
+            if "/" in range_header:
+                count = int(range_header.split("/")[1])
+
+        return SupabaseResponse(data=data, count=count)
+
     def execute(self) -> "SupabaseResponse":
+        start_db = time.perf_counter()
+
         with httpx.Client(timeout=60.0) as client:
             if self._method == "GET":
                 resp = client.get(self._url, headers=self._headers, params=self._params)
@@ -95,19 +155,41 @@ class SupabaseTable:
             else:
                 raise ValueError(f"Unknown method: {self._method}")
 
-            resp.raise_for_status()
+            return self._build_response(resp, start_db)
 
-            data = resp.json() if resp.text else []
-            count = None
-            if self._count_mode and "content-range" in resp.headers:
-                range_header = resp.headers["content-range"]
-                if "/" in range_header:
-                    count = int(range_header.split("/")[1])
+    async def execute_async(self) -> "SupabaseResponse":
+        start_db = time.perf_counter()
 
-            return SupabaseResponse(data=data, count=count)
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            if self._method == "GET":
+                resp = await client.get(self._url, headers=self._headers, params=self._params)
+            elif self._method == "POST":
+                resp = await client.post(
+                    self._url,
+                    headers=self._headers,
+                    json=self._body,
+                    params=self._params,
+                )
+            elif self._method == "PATCH":
+                resp = await client.patch(
+                    self._url,
+                    headers=self._headers,
+                    json=self._body,
+                    params=self._params,
+                )
+            elif self._method == "DELETE":
+                resp = await client.delete(
+                    self._url, headers=self._headers, params=self._params
+                )
+            else:
+                raise ValueError(f"Unknown method: {self._method}")
+
+            return self._build_response(resp, start_db)
 
 
 class SupabaseResponse:
+    """Normalized PostgREST result returned by the fluent table client."""
+
     """Response wrapper matching supabase-py interface."""
 
     def __init__(self, data: list | dict, count: int = None):
@@ -116,6 +198,8 @@ class SupabaseResponse:
 
 
 class SupabaseClient:
+    """Entry point for building requests against the configured Supabase API."""
+
     """Lightweight Supabase client for PostgREST operations."""
 
     def __init__(self, url: str, key: str):

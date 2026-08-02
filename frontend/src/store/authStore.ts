@@ -13,6 +13,8 @@ interface AuthStore {
     loadFromStorage: () => Promise<void>;
 }
 
+let initializationPromise: Promise<void> | null = null;
+
 export const useAuthStore = create<AuthStore>((set) => ({
     user: null,
     token: null,
@@ -56,20 +58,25 @@ export const useAuthStore = create<AuthStore>((set) => ({
     },
 
     loadFromStorage: async () => {
-        const token = localStorage.getItem('access_token');
-        if (token) {
-            try {
-                // Fetch user profile - client interceptor will handle refresh if 401
-                const { data } = await client.get<User>('/auth/me');
-                set({ user: data, token, isInitialized: true });
-            } catch (error) {
-                console.error("Auth hydration failed:", error);
-                localStorage.removeItem('access_token');
-                localStorage.removeItem('refresh_token');
-                set({ user: null, token: null, isInitialized: true });
+        if (initializationPromise) return initializationPromise;
+
+        initializationPromise = (async () => {
+            const token = localStorage.getItem('access_token');
+            if (token) {
+                try {
+                    const { data } = await client.get<User>('/auth/me');
+                    set({ user: data, token, isInitialized: true });
+                } catch (error) {
+                    console.error("Auth hydration failed:", error);
+                    localStorage.removeItem('access_token');
+                    localStorage.removeItem('refresh_token');
+                    set({ user: null, token: null, isInitialized: true });
+                }
+            } else {
+                set({ isInitialized: true });
             }
-        } else {
-            set({ isInitialized: true });
-        }
+        })();
+
+        return initializationPromise;
     },
 }));

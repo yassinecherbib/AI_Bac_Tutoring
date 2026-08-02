@@ -1,9 +1,20 @@
-from fastapi import FastAPI
+import logging
+import time
+from uuid import uuid4
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+
 from app.config import settings
+from app.utils.request_context import reset_request_id, set_request_id
+
+
+logger = logging.getLogger(__name__)
 
 
 def create_app() -> FastAPI:
+    """Create the API application and install request-wide middleware/routers."""
+
     app = FastAPI(
         title="TuniBAC AI",
         description="AI-Powered Tunisian Baccalaureate — Computer Science Platform",
@@ -14,7 +25,7 @@ def create_app() -> FastAPI:
 
     # CORS
     origins = settings.allowed_origins_list
-    print(f"DEBUG: Initializing app with origins: {origins}")
+    logger.info("app_initializing allowed_origin_count=%s", len(origins))
     
     # If using credentials, we cannot use wildcard "*"
     # Replace wildcard with a broad set of locals if needed, or keep as is if specific
@@ -30,7 +41,38 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Process-Time", "X-Server-Stamps", "X-Request-ID"],
     )
+
+    # Request correlation + timing. The ID is generated server-side so an
+    # untrusted client cannot forge log correlations.
+    @app.middleware("http")
+    async def add_process_time_header(request: Request, call_next):
+        request_id = uuid4().hex
+        token = set_request_id(request_id)
+        request.state.request_id = request_id
+        start_perf = time.perf_counter()
+        received_at = time.time()
+
+        try:
+            response = await call_next(request)
+            process_time = time.perf_counter() - start_perf
+            response.headers["X-Process-Time"] = f"{process_time:.4f}s"
+            response.headers["X-Server-Stamps"] = (
+                f"S2:{received_at:.4f} | S5:{time.time():.4f}"
+            )
+            response.headers["X-Request-ID"] = request_id
+            logger.info(
+                "request_complete request_id=%s method=%s path=%s status=%s elapsed=%.4f",
+                request_id,
+                request.method,
+                request.url.path,
+                response.status_code,
+                process_time,
+            )
+            return response
+        finally:
+            reset_request_id(token)
 
     # Register routers
     from app.routers import auth, exams, exercises, submissions, corrections, chat, admin, analytics

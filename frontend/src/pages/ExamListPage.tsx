@@ -1,7 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { examsApi } from '../api/exams';
-import type { Exam } from '../types';
 
 const YEARS = Array.from({ length: 16 }, (_, i) => 2009 + i).reverse();
 
@@ -27,25 +26,23 @@ const SECTION_COLORS: Record<string, string> = {
 
 export function ExamListPage() {
     const [params, setParams] = useSearchParams();
-    const [exams, setExams] = useState<Exam[]>([]);
-    const [loading, setLoading] = useState(true);
 
     const yearFilter = params.get('year');
     const sessionFilter = params.get('session');
     const sectionFilter = params.get('section');
 
-    useEffect(() => {
-        setLoading(true);
-        const queryParams: Record<string, any> = {};
-        if (yearFilter) queryParams.year = parseInt(yearFilter);
-        if (sessionFilter) queryParams.session = sessionFilter;
-        if (sectionFilter) queryParams.section = sectionFilter;
+    const { data, isLoading: loading } = useQuery({
+        queryKey: ['exams', { year: yearFilter, session: sessionFilter, section: sectionFilter }],
+        queryFn: () => {
+            const queryParams: Record<string, any> = {};
+            if (yearFilter) queryParams.year = parseInt(yearFilter);
+            if (sessionFilter) queryParams.session = sessionFilter;
+            if (sectionFilter) queryParams.section = sectionFilter;
+            return examsApi.list(queryParams);
+        },
+    });
 
-        examsApi.list(queryParams)
-            .then((data) => setExams(data.exams))
-            .catch(console.error)
-            .finally(() => setLoading(false));
-    }, [yearFilter, sessionFilter, sectionFilter]);
+    const exams = data?.exams ?? [];
 
     const setFilter = (key: string, val: string) => {
         const next = new URLSearchParams(params);

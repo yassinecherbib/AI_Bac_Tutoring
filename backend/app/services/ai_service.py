@@ -1,5 +1,5 @@
 """
-AI Service — meta-llama/llama-4-scout-17b-16e-instruct via Groq
+AI Service — openai/gpt-oss-120b via Groq
 
 Two-agent architecture:
   1. Verifier (temp=0.0, max_tokens=300)
@@ -23,7 +23,18 @@ import logging
 import os
 import re
 import time
-from groq import AsyncGroq
+from typing import Any
+
+from groq import (
+    APIConnectionError,
+    APIStatusError,
+    APITimeoutError,
+    AsyncGroq,
+    AuthenticationError,
+    BadRequestError,
+    PermissionDeniedError,
+    RateLimitError,
+)
 
 from app.config import settings
 from app.prompts.prompt_builder import (
@@ -34,49 +45,56 @@ from app.prompts.prompt_builder import (
     build_verifier_prompt,
     _VERIFIER_SYSTEM_PROMPT,
 )
+from app.utils.request_context import get_request_id
 
 logger = logging.getLogger(__name__)
 if not logger.handlers:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
 
 # ── API client rotation ────────────────────────────────────────────────────────
-_clients = []
+_clients: list[AsyncGroq] = []
 _current_client_idx = 0
 
-# Primary key pool - Combining all available keys (Original + 1, 2, 3)
-keys = [
+# Use every configured key while preserving order and removing duplicates.
+keys = list(dict.fromkeys(filter(None, [
     settings.GROQ_API_KEY,
     settings.GROQ_API_KEY_1,
     settings.GROQ_API_KEY_2,
-    settings.GROQ_API_KEY_3
-]
-# Filter out empty or duplicate strings
-keys = list(dict.fromkeys([k for k in keys if k]))
+    settings.GROQ_API_KEY_3,
+])))
 
 if keys:
     for k in keys:
-        _clients.append(AsyncGroq(api_key=k))
+        _clients.append(AsyncGroq(api_key=k, timeout=30.0, max_retries=0))
     MODEL = settings.GROQ_MODEL
-    logger.info(f"Initialized Groq pool with {len(_clients)} keys. Using model {MODEL}")
+    MODEL_VERIFIER = settings.GROQ_VERIFIER_MODEL
+    logger.info(
+        "groq_pool_initialized key_count=%s tutor_model=%s verifier_model=%s",
+        len(_clients), MODEL, MODEL_VERIFIER,
+    )
 else:
-    MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
-    logger.warning("No GROQ_API_KEYs found in settings.")
+    MODEL = "openai/gpt-oss-120b"
+    MODEL_VERIFIER = "llama-3.3-70b-versatile"
+    logger.warning("groq_pool_unconfigured key_count=0")
 
-def get_groq_client():
-    """Get the current active Groq client."""
+class AIUpstreamError(RuntimeError):
+    """Sanitized provider failure safe to translate into an HTTP response."""
+
+    def __init__(self, code: str, *, retryable: bool, stage: str):
+        super().__init__(code)
+        self.code = code
+        self.retryable = retryable
+        self.stage = stage
+
+
+def _reserve_client_order() -> list[int]:
+    """Return a round-robin client order without exposing key material."""
     global _current_client_idx
     if not _clients:
-        return None
-    return _clients[_current_client_idx]
-
-def rotate_groq_client():
-    """Move to the next Groq client in the pool."""
-    global _current_client_idx
-    if len(_clients) > 1:
-        _current_client_idx = (_current_client_idx + 1) % len(_clients)
-        logger.warning(f"Switched to Groq API key #{_current_client_idx + 1}")
-        return True
-    return False
+        return []
+    start = _current_client_idx
+    _current_client_idx = (_current_client_idx + 1) % len(_clients)
+    return [(start + offset) % len(_clients) for offset in range(len(_clients))]
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -123,17 +141,59 @@ def _safe_extract_reply(content: str) -> tuple[str, bool]:
                 json_str = m.group(1)
 
         data = json.loads(json_str)
+        if not isinstance(data, dict):
+            raise ValueError("Tutor response must be a JSON object")
         reply = data.get("tutor_reply", "")
         leaked = bool(data.get("leaked_solution", False))
+
+        if not isinstance(reply, str) or not reply.strip():
+            raise ValueError("Tutor response is missing tutor_reply")
 
         if reply and any(p in reply.lower() for p in PLACEHOLDERS):
             logger.warning("tutor_reply looks like a leaked placeholder — discarding.")
             reply = ""
 
-        return (reply, leaked) if reply else (content, leaked)
-    except (json.JSONDecodeError, AttributeError, KeyError):
-        logger.warning("Tutor did not return valid JSON. Returning raw content.")
-        return content, False
+        return reply.strip(), leaked
+    except (json.JSONDecodeError, AttributeError, KeyError, ValueError) as exc:
+        logger.error(
+            "groq_response_invalid request_id=%s stage=Tutor error_type=%s",
+            get_request_id(),
+            type(exc).__name__,
+        )
+        raise AIUpstreamError(
+            "AI_TUTOR_INVALID_RESPONSE", retryable=True, stage="Tutor"
+        ) from exc
+
+
+def _groq_error_metadata(exc: Exception) -> tuple[Any, Any, Any]:
+    response = getattr(exc, "response", None)
+    headers = getattr(response, "headers", {}) or {}
+    status_code = getattr(exc, "status_code", None)
+    provider_request_id = (
+        getattr(exc, "request_id", None)
+        or headers.get("x-request-id")
+        or headers.get("request-id")
+    )
+    return status_code, provider_request_id, headers.get("retry-after")
+
+
+def _log_groq_failure(
+    exc: Exception,
+    *,
+    label: str,
+    model: str,
+    key_index: int,
+    attempt: int,
+    elapsed: float,
+) -> None:
+    status_code, provider_request_id, retry_after = _groq_error_metadata(exc)
+    logger.error(
+        "groq_request_failed request_id=%s stage=%s model=%s key_index=%s "
+        "attempt=%s error_type=%s status=%s provider_request_id=%s "
+        "retry_after=%s elapsed=%.4f",
+        get_request_id(), label, model, key_index + 1, attempt,
+        type(exc).__name__, status_code, provider_request_id, retry_after, elapsed,
+    )
 
 
 async def _call_groq(
@@ -142,46 +202,113 @@ async def _call_groq(
     max_tokens: int,
     label: str = "",
     json_mode: bool = True,
+    model: str = None,  # Allow overriding the default model
 ) -> str:
-    """Single Groq API call with rate-limit retry. Returns raw content string."""
-    for attempt in range(3):
-        try:
-            current_client = get_groq_client()
-            if not current_client:
-                raise RuntimeError("No Groq clients available.")
+    """Call Groq with typed, bounded retry and sanitized diagnostics."""
+    if not _clients:
+        raise AIUpstreamError("AI_NOT_CONFIGURED", retryable=False, stage=label)
 
+    use_model = model or MODEL
+    client_order = _reserve_client_order()
+    unique_client_count = len(client_order)
+    if unique_client_count == 1:
+        # The SDK is configured with zero retries, so repeat the only client
+        # once for transient network and provider failures.
+        client_order.append(client_order[0])
+    transient_attempts = 0
+
+    for attempt, client_index in enumerate(client_order, start=1):
+        started = time.perf_counter()
+        try:
             kwargs = dict(
-                model=MODEL,
+                model=use_model,
                 messages=messages,
-                max_tokens=max_tokens,
+                max_completion_tokens=max_tokens,
                 temperature=temperature,
             )
             if json_mode:
                 kwargs["response_format"] = {"type": "json_object"}
 
-            t0 = time.perf_counter()
-            response = await current_client.chat.completions.create(**kwargs)
-            duration = time.perf_counter() - t0
+            response = await _clients[client_index].chat.completions.create(**kwargs)
             content = response.choices[0].message.content or ""
+            if not content.strip():
+                raise AIUpstreamError(
+                    f"AI_{label.upper()}_EMPTY_RESPONSE",
+                    retryable=True,
+                    stage=label,
+                )
             _log_cache_stats(response.usage, label)
-            logger.info(f"[Latency] {label} took {duration:.2f}s")
+            logger.info(
+                "groq_request_complete request_id=%s stage=%s model=%s "
+                "key_index=%s attempt=%s elapsed=%.4f",
+                get_request_id(), label, use_model, client_index + 1, attempt,
+                time.perf_counter() - started,
+            )
             return content
-        except Exception as e:
-            err = str(e).lower()
-            if ("429" in err or "rate_limit" in err) and attempt < 2:
-                if rotate_groq_client():
-                    # Move to next key and retry immediately
-                    continue
-                else:
-                    # Only one key or all keys failed? 
-                    # If we only have one key, still do the backup sleep
-                    wait = (attempt + 1) * 2
-                    logger.warning(f"[{label}] Rate limit hit (single key), retrying in {wait}s…")
-                    await asyncio.sleep(wait)
-                    continue
-            logger.error(f"[{label}] Groq call failed: {e}")
+        except AIUpstreamError:
             raise
-    raise RuntimeError(f"[{label}] All retries exhausted.")
+        except BadRequestError as exc:
+            _log_groq_failure(
+                exc, label=label, model=use_model, key_index=client_index,
+                attempt=attempt, elapsed=time.perf_counter() - started,
+            )
+            raise AIUpstreamError(
+                "AI_MODEL_REQUEST_INVALID", retryable=False, stage=label
+            ) from exc
+        except (RateLimitError, AuthenticationError, PermissionDeniedError) as exc:
+            _log_groq_failure(
+                exc, label=label, model=use_model, key_index=client_index,
+                attempt=attempt, elapsed=time.perf_counter() - started,
+            )
+            if attempt < unique_client_count:
+                continue
+            code = (
+                "AI_RATE_LIMITED"
+                if isinstance(exc, RateLimitError)
+                else "AI_PROVIDER_AUTH_FAILED"
+            )
+            raise AIUpstreamError(
+                code,
+                retryable=isinstance(exc, RateLimitError),
+                stage=label,
+            ) from exc
+        except (APITimeoutError, APIConnectionError) as exc:
+            transient_attempts += 1
+            _log_groq_failure(
+                exc, label=label, model=use_model, key_index=client_index,
+                attempt=attempt, elapsed=time.perf_counter() - started,
+            )
+            if transient_attempts < 2 and attempt < len(client_order):
+                await asyncio.sleep(0.25 * transient_attempts)
+                continue
+            raise AIUpstreamError(
+                "AI_PROVIDER_UNREACHABLE", retryable=True, stage=label
+            ) from exc
+        except APIStatusError as exc:
+            transient_attempts += 1
+            status_code = getattr(exc, "status_code", 0) or 0
+            _log_groq_failure(
+                exc, label=label, model=use_model, key_index=client_index,
+                attempt=attempt, elapsed=time.perf_counter() - started,
+            )
+            if status_code >= 500 and transient_attempts < 2 and attempt < len(client_order):
+                await asyncio.sleep(0.25 * transient_attempts)
+                continue
+            raise AIUpstreamError(
+                "AI_PROVIDER_ERROR",
+                retryable=status_code >= 500,
+                stage=label,
+            ) from exc
+        except Exception as exc:
+            _log_groq_failure(
+                exc, label=label, model=use_model, key_index=client_index,
+                attempt=attempt, elapsed=time.perf_counter() - started,
+            )
+            raise AIUpstreamError(
+                "AI_PROVIDER_ERROR", retryable=False, stage=label
+            ) from exc
+
+    raise AIUpstreamError("AI_PROVIDER_ERROR", retryable=True, stage=label)
 
 
 # ── Agent 1: Verifier (temp=0) ─────────────────────────────────────────────────
@@ -201,9 +328,7 @@ async def verify_student_answer(
       correct, partial, score_fraction, errors, missing_concepts, hint_direction
     """
     if not _clients:
-        return {"correct": False, "partial": False, "score_fraction": 0.0,
-                "errors": ["Service non configuré"], "missing_concepts": [],
-                "hint_direction": ""}
+        return None
 
     if not official_answer or not official_answer.strip():
         logger.warning("[Verifier] No official answer provided, skipping verification.")
@@ -219,25 +344,44 @@ async def verify_student_answer(
     ]
 
     try:
+        _t0 = time.perf_counter()
         raw = await _call_groq(
             messages=messages,
             temperature=0.0,
             max_tokens=350,
             label="Verifier",
             json_mode=True,
+            model=MODEL_VERIFIER,
         )
+        logger.info(f"[⏱ Verifier] {time.perf_counter()-_t0:.2f}s  model={MODEL_VERIFIER}")
         # Extract JSON
         m = re.search(r"(\{.*\})", raw, re.DOTALL)
         diagnostic = json.loads(m.group(1) if m else raw)
+        required = {
+            "correct", "partial", "score_fraction", "errors",
+            "missing_concepts", "hint_direction",
+        }
+        if not isinstance(diagnostic, dict) or not required.issubset(diagnostic):
+            raise ValueError("Verifier response is missing required fields")
         logger.info(
             f"[Verifier] correct={diagnostic.get('correct')}, "
             f"score={diagnostic.get('score_fraction', 0):.0%}, "
             f"errors={diagnostic.get('errors', [])}"
         )
         return diagnostic
-    except Exception as e:
-        logger.error(f"[Verifier] Failed to parse diagnostic: {e}")
-        return None
+    except AIUpstreamError:
+        raise
+    except (json.JSONDecodeError, AttributeError, TypeError, ValueError) as exc:
+        logger.error(
+            "groq_response_invalid request_id=%s stage=Verifier error_type=%s",
+            get_request_id(),
+            type(exc).__name__,
+        )
+        raise AIUpstreamError(
+            "AI_VERIFIER_INVALID_RESPONSE",
+            retryable=True,
+            stage="Verifier",
+        ) from exc
 
 
 # ── Agent 2: Tutor (temp=0.5) — Verifier→Tutor orchestration ──────────────────
@@ -261,28 +405,23 @@ async def generate_chat_response(
     chat.py can include verifier_diagnostic in the API response for the frontend.
     """
     if not _clients:
-        return "Désolé, le service IA n'est pas configuré (clé API manquante).", None
-
-    t_start = time.perf_counter()
+        raise AIUpstreamError(
+            "AI_NOT_CONFIGURED", retryable=False, stage="Tutor"
+        )
 
     # Resolve aliases from chat.py kwargs
     msg        = student_message or kwargs.get("user_message") or ""
     history    = chat_history    or kwargs.get("history")       or []
     q          = question        or kwargs.get("student_work")  or ""
     correction = official_correction or kwargs.get("ai_correction") or ""
-    max_tokens = kwargs.get("max_tokens", 600)
-
     # ── Step 1: Verifier ───────────────────────────────────────────────────────
     verifier_diagnostic = None
     if correction and correction.strip():
-        try:
-            verifier_diagnostic = await verify_student_answer(
-                question=q,
-                student_answer=msg,
-                official_answer=correction,
-            )
-        except Exception as e:
-            logger.warning(f"Verifier failed, proceeding without diagnostic: {e}")
+        verifier_diagnostic = await verify_student_answer(
+            question=q,
+            student_answer=msg,
+            official_answer=correction,
+        )
 
     # ── Step 2: Build Frozen Prefix (System + Exercise Data) ──────────────────
     # This block is byte-for-byte identical for the entire exercise.
@@ -310,23 +449,15 @@ async def generate_chat_response(
     messages.append({"role": "user", "content": f"{turn_prefix}{msg}"})
 
     # ── Step 4: Tutor call (temp=0.5) ─────────────────────────────────────────
-    try:
-        raw = await _call_groq(
-            messages=messages,
-            temperature=0.5,
-            max_tokens=400,  # Tightened for brevity and cost
-            label="Tutor",
-            json_mode=True,
-        )
-    except Exception:
-        return (
-            "Je rencontre une petite difficulté technique. Peux-tu reformuler ta question ?",
-            verifier_diagnostic,
-        )
+    raw = await _call_groq(
+        messages=messages,
+        temperature=0.5,
+        max_tokens=400,
+        label="Tutor",
+        json_mode=True,
+    )
 
     reply, leaked = _safe_extract_reply(raw)
-    total_duration = time.perf_counter() - t_start
-    logger.info(f"[Latency] Total AI orchestration took {total_duration:.2f}s")
 
     if leaked:
         logger.warning("[Tutor] leak flag set — returning anti-leak fallback.")
@@ -352,13 +483,9 @@ async def generate_correction(
     Uses the same static system prompt → shares the Groq cache anchor.
     """
     if not _clients:
-        return {
-            "stepCorrect": False,
-            "stepWhyWrong": "Désolé, le service IA n'est pas configuré.",
-            "detectedErrors": ["Configuration manquante"],
-            "scoreEstimate": 0.0,
-            "tutor_hint": "Veuillez contacter l'administrateur.",
-        }
+        raise AIUpstreamError(
+            "AI_NOT_CONFIGURED", retryable=False, stage="Correction"
+        )
 
     system_prompt = get_amir_correction_system_prompt(
         question=exercise.get("question_text", ""),
@@ -380,36 +507,31 @@ async def generate_correction(
         {"role": "user",   "content": user_prompt},
     ]
 
-    try:
-        raw = await _call_groq(
-            messages=messages,
-            temperature=0.1,
-            max_tokens=1000,
-            label="Correction",
-            json_mode=True,
-        )
-    except Exception as e:
-        logger.error(f"[Correction] call failed: {e}")
-        return {
-            "stepCorrect": False,
-            "stepWhyWrong": "Désolé, l'IA est temporairement indisponible.",
-            "detectedErrors": ["Erreur API"],
-            "scoreEstimate": 0.0,
-            "tutor_hint": "Réessaie dans quelques secondes.",
-        }
+    raw = await _call_groq(
+        messages=messages,
+        temperature=0.1,
+        max_tokens=1000,
+        label="Correction",
+        json_mode=True,
+    )
 
     try:
         m = re.search(r"(\{.*\})", raw, re.DOTALL)
-        return json.loads(m.group(1) if m else raw)
-    except (json.JSONDecodeError, AttributeError):
-        logger.error(f"[Correction] JSON parse failed: {raw[:200]}")
-        return {
-            "stepCorrect": False,
-            "stepWhyWrong": "Désolé, l'IA a rencontré un problème de formatage.",
-            "detectedErrors": ["Format invalide"],
-            "scoreEstimate": 0.0,
-            "tutor_hint": "Continue tes efforts !",
-        }
+        parsed = json.loads(m.group(1) if m else raw)
+        if not isinstance(parsed, dict) or "stepCorrect" not in parsed:
+            raise ValueError("Correction response is missing required fields")
+        return parsed
+    except (json.JSONDecodeError, AttributeError, ValueError) as exc:
+        logger.error(
+            "groq_response_invalid request_id=%s stage=Correction error_type=%s",
+            get_request_id(),
+            type(exc).__name__,
+        )
+        raise AIUpstreamError(
+            "AI_CORRECTION_INVALID_RESPONSE",
+            retryable=True,
+            stage="Correction",
+        ) from exc
 
 
 # ── Backward compat alias ──────────────────────────────────────────────────────

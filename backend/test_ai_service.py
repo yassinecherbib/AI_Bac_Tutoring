@@ -1,86 +1,198 @@
-import sys
-import os
-import json
-import asyncio
-from unittest.mock import MagicMock, AsyncMock
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
-# Set dummy env vars BEFORE importing anything from app
-os.environ["GOOGLE_API_KEY"] = "dummy"
+import httpx
+from groq import (
+    APIStatusError,
+    APITimeoutError,
+    AuthenticationError,
+    BadRequestError,
+    PermissionDeniedError,
+    RateLimitError,
+)
 
-# Mock groq BEFORE any imports
-mock_groq_client = MagicMock()
-mock_compl = AsyncMock()
-mock_groq_client.chat.completions = mock_compl
+from app.services import ai_service
 
-def mock_groq_init(api_key=None):
-    return mock_groq_client
 
-sys.modules['groq'] = MagicMock(AsyncGroq=mock_groq_init)
+def groq_response(content: str):
+    return SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
+        usage=SimpleNamespace(
+            prompt_tokens=1,
+            completion_tokens=1,
+            prompt_tokens_details=None,
+        ),
+    )
 
-# Mock prompt_builder
-mock_pb = MagicMock()
-mock_pb.get_chat_prompt.return_value = "System: Respond in JSON."
-mock_pb.get_amir_correction_system_prompt.return_value = "System: Correction JSON."
-mock_pb.build_correction_prompt.return_value = "User: Correct this."
-sys.modules['app.prompts.prompt_builder'] = mock_pb
 
-# Now import ai_service
-import app.services.ai_service as ai_service
-ai_service.client = mock_groq_client
+def status_error(error_type, status: int):
+    request = httpx.Request(
+        "POST", "https://api.groq.com/openai/v1/chat/completions"
+    )
+    response = httpx.Response(
+        status,
+        request=request,
+        headers={"x-request-id": "provider-request-id"},
+    )
+    return error_type("provider failure", response=response, body={})
 
-async def test_chat_response_parsing():
-    print("Testing chat response parsing...")
-    # Mock model response
-    mock_resp_obj = MagicMock()
-    mock_choice = MagicMock()
-    mock_choice.message.content = '{"tutor_reply": "Excellent travail !", "leaked_solution": false}'
-    mock_resp_obj.choices = [mock_choice]
-    mock_compl.create.return_value = mock_resp_obj
 
-    result = await ai_service.generate_chat_response("Calculer 2+2", "4", [])
-    print(f"Result: {result}")
-    assert result == "Excellent travail !"
-    print("Pass!")
+def fake_client(*effects):
+    create = AsyncMock(side_effect=list(effects))
+    return SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=create))
+    )
 
-async def test_anti_leak_fallback():
-    print("Testing anti-leak fallback...")
-    # Mock model response with leak
-    mock_resp_obj = MagicMock()
-    mock_choice = MagicMock()
-    mock_choice.message.content = '{"tutor_reply": "La réponse est 4", "leaked_solution": true}'
-    mock_resp_obj.choices = [mock_choice]
-    mock_compl.create.return_value = mock_resp_obj
 
-    result = await ai_service.generate_chat_response("Calculer 2+2", "Je ne sais pas", [])
-    print(f"Result: {result}")
-    assert "décomposer" in result or "indices" in result or "failli" in result
-    print("Pass!")
+class GroqHardeningTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.original_clients = ai_service._clients
+        self.original_index = ai_service._current_client_idx
+        ai_service._current_client_idx = 0
 
-async def test_invalid_json_fallback():
-    print("Testing invalid JSON fallback...")
-    # Mock model response with invalid JSON
-    mock_resp_obj = MagicMock()
-    mock_choice = MagicMock()
-    mock_choice.message.content = "This is not JSON at all."
-    mock_resp_obj.choices = [mock_choice]
-    mock_compl.create.return_value = mock_resp_obj
+    def tearDown(self):
+        ai_service._clients = self.original_clients
+        ai_service._current_client_idx = self.original_index
 
-    result = await ai_service.generate_chat_response("Calculer 2+2", "Je ne sais pas", [])
-    print(f"Result: {result}")
-    assert len(result) > 0
-    print("Pass!")
+    async def test_uses_current_model_and_max_completion_tokens(self):
+        client = fake_client(groq_response('{"ok": true}'))
+        ai_service._clients = [client]
 
-async def main():
-    await test_chat_response_parsing()
-    await test_anti_leak_fallback()
-    await test_invalid_json_fallback()
-    print("\nAll tests passed successfully!")
+        result = await ai_service._call_groq(
+            messages=[{"role": "user", "content": "hello"}],
+            temperature=0.2,
+            max_tokens=321,
+            label="Tutor",
+            model="openai/gpt-oss-120b",
+        )
+
+        self.assertEqual(result, '{"ok": true}')
+        kwargs = client.chat.completions.create.await_args.kwargs
+        self.assertEqual(kwargs["model"], "openai/gpt-oss-120b")
+        self.assertEqual(kwargs["max_completion_tokens"], 321)
+        self.assertNotIn("max_tokens", kwargs)
+
+    async def test_rate_limit_rotates_to_the_next_key(self):
+        first = fake_client(status_error(RateLimitError, 429))
+        second = fake_client(groq_response('{"ok": true}'))
+        ai_service._clients = [first, second]
+
+        result = await ai_service._call_groq([], 0, 10, label="Tutor")
+
+        self.assertEqual(result, '{"ok": true}')
+        first.chat.completions.create.assert_awaited_once()
+        second.chat.completions.create.assert_awaited_once()
+
+    async def test_key_specific_auth_failures_rotate(self):
+        for error_type, status in (
+            (AuthenticationError, 401),
+            (PermissionDeniedError, 403),
+        ):
+            with self.subTest(error_type=error_type.__name__):
+                first = fake_client(status_error(error_type, status))
+                second = fake_client(groq_response('{"ok": true}'))
+                ai_service._clients = [first, second]
+                ai_service._current_client_idx = 0
+
+                result = await ai_service._call_groq([], 0, 10, label="Tutor")
+
+                self.assertEqual(result, '{"ok": true}')
+                second.chat.completions.create.assert_awaited_once()
+
+    async def test_bad_request_fails_without_rotating(self):
+        first = fake_client(status_error(BadRequestError, 400))
+        second = fake_client(groq_response('{"ok": true}'))
+        ai_service._clients = [first, second]
+
+        with self.assertRaises(ai_service.AIUpstreamError) as raised:
+            await ai_service._call_groq([], 0, 10, label="Tutor")
+
+        self.assertEqual(raised.exception.code, "AI_MODEL_REQUEST_INVALID")
+        self.assertFalse(raised.exception.retryable)
+        second.chat.completions.create.assert_not_awaited()
+
+    async def test_timeout_retries_once_even_with_one_key(self):
+        request = httpx.Request(
+            "POST", "https://api.groq.com/openai/v1/chat/completions"
+        )
+        client = fake_client(
+            APITimeoutError(request),
+            groq_response('{"ok": true}'),
+        )
+        ai_service._clients = [client]
+
+        with patch.object(ai_service.asyncio, "sleep", new=AsyncMock()):
+            result = await ai_service._call_groq([], 0, 10, label="Tutor")
+
+        self.assertEqual(result, '{"ok": true}')
+        self.assertEqual(client.chat.completions.create.await_count, 2)
+
+    async def test_server_error_retries_once(self):
+        client = fake_client(
+            status_error(APIStatusError, 503),
+            groq_response('{"ok": true}'),
+        )
+        ai_service._clients = [client]
+
+        with patch.object(ai_service.asyncio, "sleep", new=AsyncMock()):
+            result = await ai_service._call_groq([], 0, 10, label="Tutor")
+
+        self.assertEqual(result, '{"ok": true}')
+        self.assertEqual(client.chat.completions.create.await_count, 2)
+
+    async def test_verifier_uses_supported_model_and_validates_fields(self):
+        valid = {
+            "correct": False,
+            "partial": True,
+            "score_fraction": 0.5,
+            "errors": [],
+            "missing_concepts": [],
+            "hint_direction": "continue",
+        }
+        import json
+
+        client = fake_client(groq_response(json.dumps(valid)))
+        ai_service._clients = [client]
+
+        result = await ai_service.verify_student_answer("q", "a", "official")
+
+        self.assertEqual(result, valid)
+        kwargs = client.chat.completions.create.await_args.kwargs
+        self.assertEqual(kwargs["model"], "llama-3.3-70b-versatile")
+
+    async def test_malformed_verifier_response_is_diagnostic_failure(self):
+        client = fake_client(groq_response('{"correct": true}'))
+        ai_service._clients = [client]
+
+        with self.assertRaises(ai_service.AIUpstreamError) as raised:
+            await ai_service.verify_student_answer("q", "a", "official")
+
+        self.assertEqual(raised.exception.code, "AI_VERIFIER_INVALID_RESPONSE")
+
+    def test_malformed_tutor_json_never_becomes_a_fake_reply(self):
+        with self.assertRaises(ai_service.AIUpstreamError) as raised:
+            ai_service._safe_extract_reply("not-json")
+
+        self.assertEqual(raised.exception.code, "AI_TUTOR_INVALID_RESPONSE")
+
+    def test_failure_log_does_not_include_exception_message(self):
+        error = RuntimeError("secret-key student-answer official-answer")
+        with patch.object(ai_service.logger, "error") as log_error:
+            ai_service._log_groq_failure(
+                error,
+                label="Tutor",
+                model="model",
+                key_index=0,
+                attempt=1,
+                elapsed=0.1,
+            )
+
+        rendered = repr(log_error.call_args)
+        self.assertNotIn("secret-key", rendered)
+        self.assertNotIn("student-answer", rendered)
+        self.assertNotIn("official-answer", rendered)
+
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except Exception as e:
-        print(f"\nTest failed: {e}")
-        import traceback
-        traceback.print_exc()
-        sys.exit(1)
+    unittest.main()

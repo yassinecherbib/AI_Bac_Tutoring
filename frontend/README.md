@@ -1,50 +1,21 @@
-# React + TypeScript + Vite
+# TuniBAC AI frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+This Vite application renders the TuniBAC AI student experience. It provides authentication, exam and exercise browsing, regular correction chat, BAC practice mode, and concept-gap views.
 
-Currently, two official plugins are available:
+## Development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type aware lint rules:
-
-- Configure the top-level `parserOptions` property like this:
-
-```js
-export default tseslint.config({
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
+```powershell
+npm install
+$env:VITE_API_BASE_URL = "http://localhost:8000/api/v1"
+npm run dev
 ```
 
-- Replace `tseslint.configs.recommended` to `tseslint.configs.recommendedTypeChecked` or `tseslint.configs.strictTypeChecked`
-- Optionally add `...tseslint.configs.stylisticTypeChecked`
-- Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and update the config:
+The development server defaults to `http://localhost:5173`. The backend API must allow that origin through `ALLOWED_ORIGINS`.
 
-```js
-// eslint.config.js
-import react from 'eslint-plugin-react'
+## Production check
 
-export default tseslint.config({
-  // Set the react version
-  settings: { react: { version: '18.3' } },
-  plugins: {
-    // Add the react plugin
-    react,
-  },
-  rules: {
-    // other rules...
-    // Enable its recommended rules
-    ...react.configs.recommended.rules,
-    ...react.configs['jsx-runtime'].rules,
-  },
-})
+```powershell
+npm run build
 ```
+
+Practice mode loads its BAC question packs from `src/data`. The first free-text/code answer is submitted for correction; follow-up messages use the typed chat client and retain the last ten browser-held messages. Regular exercise chat uses the same client with persisted correction IDs.

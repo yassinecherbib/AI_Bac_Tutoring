@@ -1,10 +1,7 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { BAC_2019_QUESTIONS, BAC_2019_META } from '../data/bac2019Questions';
-import { BAC_2018_QUESTIONS, BAC_2018_META } from '../data/bac2018Questions';
-import { BAC_2017_QUESTIONS, BAC_2017_META } from '../data/bac2017Questions';
-import { BAC_2016_QUESTIONS, BAC_2016_META } from '../data/bac2016Questions';
-import { BAC_2015_QUESTIONS, BAC_2015_META } from '../data/bac2015Questions';
+import axios from 'axios';
+import { chatApi } from '../api/chat';
 import { submissionsApi } from '../api/submissions';
 import { useAuthStore } from '../store/authStore';
 import { useExerciseStore } from '../store/exerciseStore';
@@ -17,6 +14,40 @@ interface CheckResult {
     /** per option-id: true = correct, false = wrong, undefined = not checkable */
     perOption: Record<string, boolean>;
     amirMessage: string;
+}
+
+interface ChatFailure {
+    content: string;
+    message: string;
+    requestId?: string;
+    retryable: boolean;
+}
+
+interface PracticeExamMeta {
+    year: number;
+    title: string;
+    subtitle: string;
+    duration: string;
+    coefficient: number | string;
+    totalPoints: number;
+}
+
+type QuestionPackModule = Record<string, unknown>;
+
+const QUESTION_PACK_LOADERS = import.meta.glob<QuestionPackModule>(
+    '../data/bac*Questions.ts',
+);
+const EMPTY_QUESTIONS: PracticeQuestion[] = [];
+
+function isPracticeExamMeta(value: unknown): value is PracticeExamMeta {
+    if (!value || typeof value !== 'object') return false;
+    const meta = value as Record<string, unknown>;
+    return typeof meta.year === 'number'
+        && typeof meta.title === 'string'
+        && typeof meta.subtitle === 'string'
+        && typeof meta.duration === 'string'
+        && (typeof meta.coefficient === 'number' || typeof meta.coefficient === 'string')
+        && typeof meta.totalPoints === 'number';
 }
 
 /* ───── Local correctness checker ─────────────────────────────────────────────
@@ -133,24 +164,51 @@ function buildAnswerText(
 
 export function ExamPracticePage() {
     const { year: yearParam } = useParams<{ year: string }>();
-    const YEAR_PACKS: Record<string, { questions: PracticeQuestion[]; meta: typeof BAC_2019_META }> = {
-        '2015': { questions: BAC_2015_QUESTIONS, meta: BAC_2015_META },
-        '2016': { questions: BAC_2016_QUESTIONS, meta: BAC_2016_META },
-        '2017': { questions: BAC_2017_QUESTIONS, meta: BAC_2017_META },
-        '2018': { questions: BAC_2018_QUESTIONS, meta: BAC_2018_META },
-        '2019': { questions: BAC_2019_QUESTIONS, meta: BAC_2019_META },
-    };
-    const pack = YEAR_PACKS[yearParam ?? ''] ?? YEAR_PACKS['2019'];
-    const questions = pack.questions;
-    const meta = pack.meta;
+    const [pack, setPack] = useState<{
+        questions: PracticeQuestion[];
+        meta: PracticeExamMeta;
+    } | null>(null);
+    const [isDataLoading, setIsDataLoading] = useState(true);
+
+    useEffect(() => {
+        let isMounted = true;
+        setIsDataLoading(true);
+        const year = yearParam || '2019';
+        const loadPack = QUESTION_PACK_LOADERS[`../data/bac${year}Questions.ts`];
+
+        if (!loadPack) {
+            setPack(null);
+            setIsDataLoading(false);
+            return () => { isMounted = false; };
+        }
+
+        loadPack()
+            .then(module => {
+                if (!isMounted) return;
+                // Modules use export const BAC_YEAR_QUESTIONS and BAC_YEAR_META
+                const questions = module[`BAC_${year}_QUESTIONS`];
+                const meta = module[`BAC_${year}_META`];
+                if (!Array.isArray(questions) || !isPracticeExamMeta(meta)) {
+                    throw new Error(`Invalid BAC ${year} question pack`);
+                }
+                setPack({ questions: questions as PracticeQuestion[], meta });
+                setIsDataLoading(false);
+            })
+            .catch(err => {
+                console.error("Failed to load question pack:", err);
+                if (isMounted) setIsDataLoading(false);
+            });
+
+        return () => { isMounted = false; };
+    }, [yearParam]);
+
+    const questions = pack?.questions ?? EMPTY_QUESTIONS;
     const { user } = useAuthStore();
     const { lang } = useExerciseStore();
 
     /* ─── Navigation ─── */
     const [currentIdx, setCurrentIdx] = useState(0);
-    const [selectedQuestions, setSelectedQuestions] = useState<Set<string>>(
-        () => new Set(questions.map((q) => q.id))
-    );
+    const [selectedQuestions, setSelectedQuestions] = useState<Set<string>>(new Set());
     const [showSelector, setShowSelector] = useState(true);
 
     /* ─── Answer state ─── */
@@ -165,6 +223,14 @@ export function ExamPracticePage() {
     const [submitted, setSubmitted] = useState<Set<string>>(new Set());
     const [chatInput, setChatInput] = useState<Record<string, string>>({});
     const [sendingChat, setSendingChat] = useState<Record<string, boolean>>({});
+    const [chatErrors, setChatErrors] = useState<Record<string, ChatFailure | undefined>>({});
+
+    // Sync selectedQuestions once pack is loaded
+    useEffect(() => {
+        if (pack?.questions) {
+            setSelectedQuestions(new Set(pack.questions.map(q => q.id)));
+        }
+    }, [pack]);
 
     /* ─── Derived ─── */
     const activeQuestions = useMemo(
@@ -172,6 +238,30 @@ export function ExamPracticePage() {
         [selectedQuestions, questions]
     );
     const currentQ: PracticeQuestion | undefined = activeQuestions[currentIdx];
+
+    // 1. Loading State for Data
+    if (isDataLoading) {
+        return (
+            <div className="page-wrapper" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh' }}>
+                <div className="spinner" style={{ width: 40, height: 40, borderWidth: 3 }} />
+            </div>
+        );
+    }
+
+    // 2. Error/Empty State
+    if (!pack || questions.length === 0) {
+        return (
+            <div className="page-wrapper">
+                <div className="container" style={{ textAlign: 'center', padding: '4rem 0' }}>
+                    <h2>Contenu non disponible</h2>
+                    <p>Désolé, nous n'avons pas pu charger les questions pour BAC {yearParam}.</p>
+                    <Link to="/exams" className="btn btn-primary">Retour aux examens</Link>
+                </div>
+            </div>
+        );
+    }
+
+    const meta = pack.meta;
 
     /* ─── Toggle question selection ─── */
     const toggleQuestion = (id: string) => {
@@ -299,56 +389,91 @@ export function ExamPracticePage() {
     const startPractice = () => { setShowSelector(false); setCurrentIdx(0); };
 
     /* ─── Follow-up Chat ─── */
-    const handleSendChat = async (qId: string) => {
-        const text = (chatInput[qId] || '').trim();
+    const handleSendChat = async (qId: string, retryText?: string) => {
+        const text = (retryText ?? chatInput[qId] ?? '').trim();
         if (!text || !currentQ) return;
 
-        // Add user message immediately
+        const question = currentQ;
+        const isRetry = retryText !== undefined;
+        const existingMessages = (chatMessages[qId] || []).slice(-10);
+
         const userMsg: ChatMessage = {
             id: `user-${Date.now()}`,
-            correction_id: `practice-${meta.year}-${currentQ.id}`,
+            correction_id: `practice-${meta.year}-${question.id}`,
             user_id: user?.id || 'guest',
             role: 'USER',
             content: text,
             created_at: new Date().toISOString(),
         };
 
-        setChatMessages(prev => ({
-            ...prev,
-            [qId]: [...(prev[qId] || []), userMsg],
-        }));
-        setChatInput(prev => ({ ...prev, [qId]: '' }));
+        if (!isRetry) {
+            setChatMessages(prev => ({
+                ...prev,
+                [qId]: [...(prev[qId] || []), userMsg],
+            }));
+            setChatInput(prev => ({ ...prev, [qId]: '' }));
+        }
+        setChatErrors(prev => ({ ...prev, [qId]: undefined }));
         setSendingChat(prev => ({ ...prev, [qId]: true }));
 
         try {
-            // For practice mode, we use the submission flow as a temporary chat implementation
-            // passing history for context
-            const historyText = (chatMessages[qId] || []).map(m => `${m.role}: ${m.content}`).join('\n');
-            const result = await submissionsApi.submit({
-                exercise_id: `practice-${meta.year}-${currentQ.id}`,
-                answer_text: `[CHATTING WITH AMIR]\nCONVERSION HISTORY:\n${historyText}\n\nLATEST USER QUESTION: ${text}`,
-                lang,
+            const fullQuestion = question.codeBlock
+                ? `${question.questionText}\n\n${question.codeBlock}`
+                : question.questionText;
+            const exerciseNumber = Number(
+                question.exerciseLabel.match(/\d+/)?.[0]
+                ?? question.id.match(/ex(\d+)/)?.[1]
+                ?? 1,
+            );
+            const lastExistingMessage = existingMessages[existingMessages.length - 1];
+            const historySource = isRetry
+                && lastExistingMessage?.role === 'USER'
+                && lastExistingMessage.content === text
+                ? existingMessages.slice(0, -1)
+                : existingMessages;
+
+            const amirMsg = await chatApi.sendMessage(`practice-${meta.year}-${question.id}`, {
+                content: text,
+                history: historySource.map(message => ({
+                    role: message.role,
+                    content: message.content,
+                })),
+                practice_context: {
+                    year: Number(meta.year),
+                    exercise_number: exerciseNumber,
+                    question_text: fullQuestion,
+                    topic: question.exerciseLabel,
+                    student_answer: buildAnswerText(
+                        question,
+                        vfAnswers[qId] || {},
+                        fillAnswers[qId] || {},
+                        textAnswers,
+                    ),
+                },
             });
-
-            const c = result.correction;
-            const combined = [c.step_correct, c.step_break, c.step_why_wrong, c.step_principle, c.step_solution, c.step_recap]
-                .filter(Boolean).join('\n\n');
-
-            const amirMsg: ChatMessage = {
-                id: `amir-${Date.now()}`,
-                correction_id: c.id || '',
-                user_id: 'amir',
-                role: 'ASSISTANT',
-                content: combined || "Je continue à t'aider...",
-                created_at: new Date().toISOString(),
-            };
 
             setChatMessages(prev => ({
                 ...prev,
                 [qId]: [...(prev[qId] || []), amirMsg],
             }));
-        } catch (err) {
+        } catch (err: unknown) {
             console.error('Chat error:', err);
+            const detail = axios.isAxiosError<{
+                detail?: {
+                    message?: string;
+                    request_id?: string;
+                    retryable?: boolean;
+                };
+            }>(err) ? err.response?.data?.detail : undefined;
+            setChatErrors(prev => ({
+                ...prev,
+                [qId]: {
+                    content: text,
+                    message: detail?.message || "Amir est temporairement indisponible.",
+                    requestId: detail?.request_id,
+                    retryable: detail?.retryable ?? true,
+                },
+            }));
         } finally {
             setSendingChat(prev => ({ ...prev, [qId]: false }));
         }
@@ -756,6 +881,46 @@ export function ExamPracticePage() {
                                     <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                                         <span className="spinner" style={{ width: 14, height: 14 }} /> Amir répond...
                                     </span>
+                                </div>
+                            )}
+
+                            {chatErrors[currentQ.id] && (
+                                <div
+                                    role="alert"
+                                    style={{
+                                        alignSelf: 'stretch',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        gap: '1rem',
+                                        padding: '0.85rem 1rem',
+                                        borderRadius: '0.85rem',
+                                        border: '1px solid #fecaca',
+                                        background: '#fef2f2',
+                                        color: '#991b1b',
+                                        fontSize: '0.85rem',
+                                    }}
+                                >
+                                    <span>
+                                        {chatErrors[currentQ.id]?.message}
+                                        {chatErrors[currentQ.id]?.requestId
+                                            ? ` (réf. ${chatErrors[currentQ.id]?.requestId})`
+                                            : ''}
+                                    </span>
+                                    {chatErrors[currentQ.id]?.retryable && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSendChat(
+                                                currentQ.id,
+                                                chatErrors[currentQ.id]?.content,
+                                            )}
+                                            disabled={sendingChat[currentQ.id]}
+                                            className="btn btn-secondary"
+                                            style={{ flexShrink: 0, padding: '0.4rem 0.75rem' }}
+                                        >
+                                            Réessayer
+                                        </button>
+                                    )}
                                 </div>
                             )}
                         </div>

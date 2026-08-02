@@ -38,6 +38,9 @@ with open(
 ) as _f:
     _CONVENTIONS: dict = json.load(_f)
 
+# The 'global' key for all conventions to maximize Groq shared cache hits.
+_ALL_CONVENTIONS_KEY = ",".join(sorted(_CONVENTIONS.keys()))
+
 
 # ── DynamicPromptBuilder ───────────────────────────────────────────────────────
 
@@ -92,8 +95,11 @@ def _build_conventions_block(sections_key: str) -> str:
     return "\n\n".join(_render_section(s) for s in sections)
 
 
-def get_relevant_conventions(question_text: str, topic: str = "") -> str:
-    """Return the markdown conventions block for the given question/topic."""
+def get_relevant_conventions(question_text: str, topic: str = "", force_all: bool = True) -> str:
+    """Return the markdown conventions block. Defaults to 'force_all' for caching."""
+    if force_all:
+        return _build_conventions_block(_ALL_CONVENTIONS_KEY)
+
     sections = _detect_relevant_sections(question_text, topic)
     cache_key = ",".join(sorted(sections))
     return _build_conventions_block(cache_key)
@@ -172,9 +178,8 @@ def get_chat_prompt(
     topic: str = "",
 ) -> tuple[str, str]:
     """Return (system_prompt, static_user_context) - Frozen Prefix."""
-    sections = _detect_relevant_sections(question, topic)
-    conventions_key = ",".join(sorted(sections))
-    system_prompt = get_static_system_prompt(conventions_key)
+    # Use global key for system prompt to maximize cross-round/cross-user caching
+    system_prompt = get_static_system_prompt(_ALL_CONVENTIONS_KEY)
 
     # Compact exercise data to save tokens
     parts = ["### EXERCICE\n"]
@@ -210,9 +215,7 @@ def format_verifier_signal(diagnostic: dict | None) -> str:
 
 def get_amir_correction_system_prompt(question: str = "", student_answer: str = "") -> str:
     """Return the static system prompt for the correction engine."""
-    sections = _detect_relevant_sections(question)
-    conventions_key = ",".join(sorted(sections))
-    return get_static_system_prompt(conventions_key)
+    return get_static_system_prompt(_ALL_CONVENTIONS_KEY)
 
 
 def get_max_tokens_for_state(state: str) -> int:

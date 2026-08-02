@@ -15,12 +15,23 @@ Flow:
 3. Verifier gets answer_text → returns structured diagnostic
 4. Tutor gets retrieve_for_tutor() → compressed hint summary (no answer)
 5. Student never sees official answer — only Socratic tutor feedback
+
+Performance notes
+─────────────────
+- Exact + semantic Pinecone searches run IN PARALLEL (asyncio.gather).
+  Exact match is preferred if both return results.
+- Results are cached in-memory for 10 minutes per (year, session, exercise_number).
+  This eliminates all Pinecone round-trips for repeated submissions on the same exercise.
 """
 
-import time
+import asyncio
+import hashlib
 import logging
+import time
 from pinecone import Pinecone
 from app.config import settings
+from app.utils.request_context import get_request_id
+
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +40,122 @@ pc = Pinecone(api_key=settings.PINECONE_API_KEY)
 
 INDEX_NAME = "tunibac-exercises"
 INDEX_HOST = settings.PINECONE_INDEX_HOST
+
+# Cache the index object (avoid re-instantiating per request)
+_index = None
+
+def _get_index():
+    global _index
+    if _index is None:
+        _index = pc.Index(host=INDEX_HOST)
+    return _index
+
+
+# ── In-memory RAG result cache ─────────────────────────────────────────────────
+# Key: (year, session, exercise_number, sub-question, question digest)
+# Value: (result_dict | None, timestamp_float)
+# TTL: 10 minutes — official answers don't change across a session
+_RAG_CACHE: dict = {}
+_RAG_CACHE_TTL_SECONDS = 600  # 10 minutes
+
+
+def _cache_key(
+    year: int,
+    session: str,
+    exercise_number: int,
+    question_text: str,
+    sub_question: str | None,
+) -> tuple:
+    digest = hashlib.sha256(question_text.strip().encode("utf-8")).hexdigest()[:16]
+    return (
+        year,
+        session.upper(),
+        exercise_number,
+        sub_question or "",
+        digest,
+    )
+
+
+def _cache_get(key: tuple) -> tuple[bool, dict | None]:
+    """Returns (hit, result). hit=True means cache is fresh."""
+    entry = _RAG_CACHE.get(key)
+    if entry is None:
+        return False, None
+    result, ts = entry
+    if time.time() - ts > _RAG_CACHE_TTL_SECONDS:
+        del _RAG_CACHE[key]
+        return False, None
+    return True, result
+
+
+def _cache_set(key: tuple, result: dict | None) -> None:
+    _RAG_CACHE[key] = (result, time.time())
+
+
+# ── Synchronous Pinecone workers (called via run_in_executor) ──────────────────
+
+def _sync_search_exact(year: int, exercise_number: int, question_text: str, sub_question: str = None) -> dict | None:
+    """Synchronous Pinecone exact-match search. Must be called via run_in_executor."""
+    index = _get_index()
+    namespace = f"bac-{year}"
+    filter_dict = {
+        "year": {"$eq": year},
+        "exercise_number": {"$eq": exercise_number},
+    }
+    if sub_question:
+        filter_dict["sub_question"] = {"$eq": sub_question}
+    try:
+        results = index.search(
+            namespace=namespace,
+            query={"inputs": {"text": question_text.strip()}, "top_k": 3, "filter": filter_dict},
+        )
+        if results and results.get("result", {}).get("hits"):
+            best = results["result"]["hits"][0]
+            fields = best.get("fields", {})
+            return {
+                "answer_text": fields.get("answer_text", ""),
+                "tutor_context": fields.get("text", ""),
+                "question_text": fields.get("question_text", ""),
+                "key_concepts": fields.get("key_concepts", ""),
+                "topic": fields.get("topic", ""),
+                "source": "pinecone_exact",
+                "score": best.get("_score", 0),
+            }
+    except Exception as e:
+        logger.exception(
+            "rag_exact_failed request_id=%s year=%s exercise_number=%s",
+            get_request_id(), year, exercise_number,
+        )
+    return None
+
+
+def _sync_search_semantic(year: int, question_text: str) -> dict | None:
+    """Synchronous Pinecone semantic search. Must be called via run_in_executor."""
+    index = _get_index()
+    namespace = f"bac-{year}"
+    try:
+        results = index.search(
+            namespace=namespace,
+            query={"inputs": {"text": question_text.strip()}, "top_k": 1},
+        )
+        if results and results.get("result", {}).get("hits"):
+            best = results["result"]["hits"][0]
+            fields = best.get("fields", {})
+            return {
+                "answer_text": fields.get("answer_text", ""),
+                "tutor_context": fields.get("text", ""),
+                "question_text": fields.get("question_text", ""),
+                "key_concepts": fields.get("key_concepts", ""),
+                "topic": fields.get("topic", ""),
+                "source": "pinecone_semantic",
+                "score": best.get("_score", 0),
+            }
+    except Exception as e:
+        logger.exception(
+            "rag_semantic_failed request_id=%s year=%s",
+            get_request_id(), year,
+        )
+    return None
 
 
 async def retrieve_official_answer(
@@ -41,99 +168,69 @@ async def retrieve_official_answer(
     """
     Retrieve the full record for an exercise from Pinecone.
 
-    VERIFIER AGENT path — returns answer_text for grading.
-    Also returns tutor_context so callers can split by agent role.
-
-    Strategy:
-    1. Try EXACT metadata match (year + exercise_number + optional sub_question)
-    2. Fallback to SEMANTIC search on question_text
-
-    Returns:
-        {
-          "answer_text": str,       # Verifier agent only
-          "tutor_context": str,     # Tutor agent safe: theme + question (no answer)
-          "question_text": str,     # Raw question
-          "key_concepts": str,
-          "topic": str,
-          "source": str,
-          "score": float,
-        }
-        or None if not found.
+    Performance optimisations:
+      1. In-memory cache hit → skip all network calls entirely.
+      2. Exact + semantic searches run IN PARALLEL via asyncio.gather.
+         Exact match is preferred when both return results.
+      3. Thread executor ensures Pinecone's sync SDK never blocks the event loop.
     """
-    index = pc.Index(host=INDEX_HOST)
-    namespace = f"bac-{year}"
+    key = _cache_key(
+        year, session, exercise_number, question_text, sub_question
+    )
 
-    # --- Strategy 1: Exact metadata filter ---
-    try:
-        filter_dict = {
-            "year": {"$eq": year},
-            "exercise_number": {"$eq": exercise_number},
-        }
-        if sub_question:
-            filter_dict["sub_question"] = {"$eq": sub_question}
-
-        t0 = time.perf_counter()
-        results = index.search(
-            namespace=namespace,
-            query={
-                "inputs": {"text": question_text.strip()},
-                "top_k": 3,
-                "filter": filter_dict,
-            },
+    # ── Cache check ───────────────────────────────────────────────────────────
+    hit, cached = _cache_get(key)
+    if hit:
+        src = cached.get("source", "?") if cached else "None"
+        logger.info(
+            "rag_cache_hit request_id=%s year=%s session=%s "
+            "exercise_number=%s source=%s",
+            get_request_id(), year, session, exercise_number, src,
         )
-        duration = time.perf_counter() - t0
-        logger.info(f"[Latency] Pinecone Exact Match took {duration:.2f}s")
+        return cached
 
-        if results and results.get("result", {}).get("hits"):
-            hits = results["result"]["hits"]
-            if hits:
-                best = hits[0]
-                fields = best.get("fields", {})
-                return {
-                    # ✔ Verifier agent: receives this
-                    "answer_text": fields.get("answer_text", ""),
-                    # ✔ Tutor agent: receives only this (question context, no answer)
-                    "tutor_context": fields.get("text", ""),
-                    "question_text": fields.get("question_text", ""),
-                    "key_concepts": fields.get("key_concepts", ""),
-                    "topic": fields.get("topic", ""),
-                    "source": "pinecone_exact",
-                    "score": best.get("_score", 0),
-                }
-    except Exception as e:
-        print(f"[RAG] Exact match failed: {e}")
+    loop = asyncio.get_running_loop()
+    t0 = time.perf_counter()
 
-    # --- Strategy 2: Semantic search fallback (no filter, broader namespace) ---
-    try:
-        t0 = time.perf_counter()
-        results = index.search(
-            namespace=namespace,
-            query={
-                "inputs": {"text": question_text.strip()},
-                "top_k": 1,
-            },
+    # ── Parallel Pinecone searches ────────────────────────────────────────────
+    # Both run simultaneously; we take exact if available, semantic as fallback.
+    exact_fut = loop.run_in_executor(
+        None, _sync_search_exact, year, exercise_number, question_text, sub_question
+    )
+    semantic_fut = loop.run_in_executor(
+        None, _sync_search_semantic, year, question_text
+    )
+
+    exact_result, semantic_result = await asyncio.gather(exact_fut, semantic_fut)
+
+    dt = time.perf_counter() - t0
+
+    # Prefer exact match; fall back to semantic
+    if exact_result:
+        logger.info(
+            "rag_complete request_id=%s strategy=exact year=%s "
+            "exercise_number=%s elapsed=%.3f",
+            get_request_id(), year, exercise_number, dt,
         )
-        duration = time.perf_counter() - t0
-        logger.info(f"[Latency] Pinecone Semantic Search took {duration:.2f}s")
+        result = exact_result
+    elif semantic_result:
+        logger.info(
+            "rag_complete request_id=%s strategy=semantic year=%s "
+            "exercise_number=%s elapsed=%.3f",
+            get_request_id(), year, exercise_number, dt,
+        )
+        result = semantic_result
+    else:
+        logger.warning(
+            "rag_complete request_id=%s strategy=none year=%s "
+            "exercise_number=%s elapsed=%.3f",
+            get_request_id(), year, exercise_number, dt,
+        )
+        result = None
 
-        if results and results.get("result", {}).get("hits"):
-            hits = results["result"]["hits"]
-            if hits:
-                best = hits[0]
-                fields = best.get("fields", {})
-                return {
-                    "answer_text": fields.get("answer_text", ""),
-                    "tutor_context": fields.get("text", ""),
-                    "question_text": fields.get("question_text", ""),
-                    "key_concepts": fields.get("key_concepts", ""),
-                    "topic": fields.get("topic", ""),
-                    "source": "pinecone_semantic",
-                    "score": best.get("_score", 0),
-                }
-    except Exception as e:
-        print(f"[RAG] Semantic search failed: {e}")
-
-    return None
+    # ── Cache the result ──────────────────────────────────────────────────────
+    _cache_set(key, result)
+    return result
 
 
 def _compress_for_tutor(record: dict) -> dict:
@@ -214,36 +311,41 @@ async def search_similar_exercises(
     Search for similar exercises across all years.
     Useful for finding related problems for additional context.
     """
-    index = pc.Index(host=INDEX_HOST)
-    
-    # Search across all namespaces if no year specified
+    loop = asyncio.get_running_loop()
+    index = _get_index()
     namespace = f"bac-{year}" if year else ""
 
-    try:
-        filter_dict = {}
-        if year:
-            filter_dict["year"] = {"$eq": year}
+    def _sync_similar():
+        try:
+            filter_dict = {}
+            if year:
+                filter_dict["year"] = {"$eq": year}
 
-        results = index.search(
-            namespace=namespace,
-            query={
-                "inputs": {"text": question_text.strip()},
-                "top_k": top_k,
-                "filter": filter_dict if filter_dict else None,
-            },
-        )
+            results = index.search(
+                namespace=namespace,
+                query={
+                    "inputs": {"text": question_text.strip()},
+                    "top_k": top_k,
+                    "filter": filter_dict if filter_dict else None,
+                },
+            )
 
-        exercises = []
-        if results and results.get("result", {}).get("hits"):
-            for hit in results["result"]["hits"]:
-                fields = hit.get("fields", {})
-                exercises.append({
-                    "id": hit.get("_id", ""),
-                    "topic": fields.get("topic", ""),
-                    "question_text": fields.get("question_text", "")[:200],
-                    "score": hit.get("_score", 0),
-                })
-        return exercises
-    except Exception as e:
-        print(f"[RAG] Similar search failed: {e}")
-        return []
+            exercises = []
+            if results and results.get("result", {}).get("hits"):
+                for hit in results["result"]["hits"]:
+                    fields = hit.get("fields", {})
+                    exercises.append({
+                        "id": hit.get("_id", ""),
+                        "topic": fields.get("topic", ""),
+                        "question_text": fields.get("question_text", "")[:200],
+                        "score": hit.get("_score", 0),
+                    })
+            return exercises
+        except Exception:
+            logger.exception(
+                "rag_similar_failed request_id=%s year=%s",
+                get_request_id(), year,
+            )
+            return []
+
+    return await loop.run_in_executor(None, _sync_similar)

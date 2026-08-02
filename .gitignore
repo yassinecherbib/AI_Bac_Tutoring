@@ -1,11 +1,15 @@
 __pycache__/
 *.py[cod]
 *$py.class
+*.tsbuildinfo
+*.timestamp-*.mjs
 venv/
 .env
 node_modules/
 dist/
 .DS_Store
+.pytest_cache/
+stats.html
 
 # Local MCP secrets (do not commit)
 .cursor/mcp.json
