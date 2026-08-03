@@ -14,6 +14,10 @@ from app.utils.request_context import get_request_id
 
 logger = logging.getLogger(__name__)
 
+# Centralized sensitive-table projections. Never use select("*") on users:
+# the row contains password_hash, which only the login path may retrieve.
+USER_SAFE_SELECT = "id,email,full_name,role,preferred_lang,created_at,updated_at"
+
 
 class SupabaseTable:
     """Fluent query builder for a single Supabase table via PostgREST."""
@@ -35,22 +39,26 @@ class SupabaseTable:
             self._headers = {**self._headers, "Prefer": "count=exact"}
         return self
 
-    def insert(self, data: dict | list) -> "SupabaseTable":
+    def insert(self, data: dict | list, columns: str = None) -> "SupabaseTable":
         self._method = "POST"
         self._body = data
         self._headers = {
             **self._headers,
             "Prefer": "return=representation",
         }
+        if columns:
+            self._params["select"] = columns
         return self
 
-    def update(self, data: dict) -> "SupabaseTable":
+    def update(self, data: dict, columns: str = None) -> "SupabaseTable":
         self._method = "PATCH"
         self._body = data
         self._headers = {
             **self._headers,
             "Prefer": "return=representation",
         }
+        if columns:
+            self._params["select"] = columns
         return self
 
     def delete(self) -> "SupabaseTable":
@@ -216,6 +224,27 @@ class SupabaseClient:
 
 # Singleton client instance
 supabase = SupabaseClient(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_KEY)
+
+
+def validate_supabase_config() -> None:
+    """Fail closed at startup when the server-side Supabase config is unusable.
+
+    Logs only whether values are present and which key generation is used;
+    never logs prefixes long enough to identify a key.
+    """
+    url_ok = bool(settings.SUPABASE_URL)
+    key_ok = bool(settings.SUPABASE_SERVICE_KEY)
+    if not url_ok or not key_ok:
+        raise RuntimeError(
+            "SUPABASE_URL and SUPABASE_SERVICE_KEY are required for the "
+            "server-only Supabase client; refusing to start."
+        )
+    logger.info(
+        "supabase_config_present url_present=%s key_present=%s key_generation=%s",
+        url_ok,
+        key_ok,
+        "legacy_jwt" if settings.SUPABASE_SERVICE_KEY.startswith("eyJ") else "modern",
+    )
 
 
 def get_db() -> SupabaseClient:

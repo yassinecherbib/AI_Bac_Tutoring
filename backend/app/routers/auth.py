@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.database import get_db
+from app.database import get_db, USER_SAFE_SELECT
 from app.schemas.user import (
     UserRegister,
     UserLogin,
@@ -40,7 +40,11 @@ async def register(data: UserRegister, db=Depends(get_db)):
         "preferred_lang": "FR",
     }
 
-    result = db.table("users").insert(user_data).execute()
+    result = (
+        db.table("users")
+        .insert(user_data, columns="id,email,full_name,role,preferred_lang,created_at")
+        .execute()
+    )
     user = result.data[0]
 
     # Generate tokens
@@ -68,7 +72,6 @@ async def login(data: UserLogin, db=Depends(get_db)):
     result = db.table("users").select("*").eq("email", data.email).execute()
 
     if not result.data:
-        print(f"DEBUG: Login failed - User not found: {data.email}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Email ou mot de passe incorrect",
@@ -77,7 +80,6 @@ async def login(data: UserLogin, db=Depends(get_db)):
     user = result.data[0]
 
     if not verify_password(data.password, user["password_hash"]):
-        print(f"DEBUG: Login failed - Incorrect password for: {data.email}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Email ou mot de passe incorrect",
@@ -113,7 +115,9 @@ async def refresh_token(data: TokenRefresh, db=Depends(get_db)):
         )
 
     user_id = payload.get("sub")
-    result = db.table("users").select("*").eq("id", user_id).execute()
+    result = (
+        db.table("users").select(USER_SAFE_SELECT).eq("id", user_id).execute()
+    )
 
     if not result.data:
         raise HTTPException(

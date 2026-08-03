@@ -8,10 +8,11 @@ load_dotenv()
 class Settings(BaseSettings):
     """Environment-backed configuration shared by the API and integrations."""
 
-    # Supabase
+    # Supabase (server-only: never expose SUPABASE_SERVICE_KEY to browsers)
     SUPABASE_URL: str
     SUPABASE_SERVICE_KEY: str
-    SUPABASE_ANON_KEY: str
+    # Unused by the server-only architecture; kept optional for compatibility.
+    SUPABASE_ANON_KEY: str = ""
 
     # Groq AI
     GROQ_API_KEY: str

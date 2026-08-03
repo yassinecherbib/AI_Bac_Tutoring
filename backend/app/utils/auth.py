@@ -7,7 +7,7 @@ from jose import JWTError, jwt
 import bcrypt
 
 from app.config import settings
-from app.database import get_db
+from app.database import get_db, USER_SAFE_SELECT
 
 # Bearer token scheme
 security = HTTPBearer()
@@ -74,7 +74,9 @@ async def get_current_user(
             detail="Token invalide",
         )
 
-    result = db.table("users").select("*").eq("id", user_id).execute()
+    result = (
+        db.table("users").select(USER_SAFE_SELECT).eq("id", user_id).execute()
+    )
 
     if not result.data:
         raise HTTPException(

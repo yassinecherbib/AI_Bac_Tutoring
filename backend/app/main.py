@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
+from app.database import validate_supabase_config
 from app.utils.request_context import reset_request_id, set_request_id
 
 
@@ -14,6 +15,8 @@ logger = logging.getLogger(__name__)
 
 def create_app() -> FastAPI:
     """Create the API application and install request-wide middleware/routers."""
+
+    validate_supabase_config()
 
     app = FastAPI(
         title="TuniBAC AI",

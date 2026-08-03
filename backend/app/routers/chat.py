@@ -12,6 +12,7 @@ from app.services.ai_service import AIUpstreamError, generate_chat_response
 from app.services.rag_service import retrieve_official_answer
 from app.utils.auth import get_current_user
 from app.utils.exceptions import AIServiceError, BadRequestError, NotFoundError
+from app.utils.ownership import resolve_correction_owner_async, require_owner
 from app.utils.request_context import get_request_id
 
 router = APIRouter()
@@ -24,15 +25,12 @@ async def get_chat_history(
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """Get full chat history for a correction."""
+    """Get full chat history for a correction. Owner-scoped."""
     if correction_id.startswith("practice-"):
         return {"messages": []}
 
-    correction = await (
-        db.table("ai_corrections").select("id").eq("id", correction_id).execute_async()
-    )
-    if not correction.data:
-        raise NotFoundError("Correction IA")
+    owner_id = await resolve_correction_owner_async(db, correction_id)
+    require_owner(owner_id, current_user)
 
     result = await (
         db.table("chat_messages")
@@ -112,6 +110,9 @@ async def send_chat_message(
 
     # ── Regular mode ──────────────────────────────────────────────────────────
     else:
+        owner_id = await resolve_correction_owner_async(db, correction_id)
+        require_owner(owner_id, current_user)
+
         correction = await (
             db.table("ai_corrections")
             .select("*, submissions(*, exercises(*, official_corrections(*)))")
@@ -135,8 +136,15 @@ async def send_chat_message(
                 f"Correction: {correction_data.get('step_correct')}\n"
                 f"Points: {correction_data.get('step_break')}"
             )
-        if not official_correction and exercise_data.get("official_corrections"):
-            official_correction = exercise_data["official_corrections"][0].get("content")
+        if not official_correction:
+            # official_corrections.exercise_id is unique, so PostgREST embeds
+            # it as a JSON object rather than an array; accept both shapes.
+            embedded = exercise_data.get("official_corrections")
+            if isinstance(embedded, list):
+                if embedded:
+                    official_correction = embedded[0].get("content")
+            elif embedded:
+                official_correction = embedded.get("content")
 
         # Save user message + fetch history in parallel (non-blocking)
         insert_task = db.table("chat_messages").insert({

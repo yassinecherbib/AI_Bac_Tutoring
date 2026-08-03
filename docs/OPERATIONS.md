@@ -2,9 +2,15 @@
 
 ## Configuration
 
-Use `backend/.env.example` as the variable reference. Required groups are Supabase URL/keys, Pinecone credentials, Groq keys, and JWT signing settings. Keep values out of logs, screenshots, issue reports, and committed documentation.
+Use `backend/.env.example` as the variable reference. Required groups are Supabase URL and service key (server-only — never expose to browsers), Pinecone credentials, Groq keys, and JWT signing settings. `SUPABASE_ANON_KEY` is not required and should be removed from any new environment files; it is unused by the server-only architecture. Keep values out of logs, screenshots, issue reports, and committed documentation.
+
+The backend refuses to start when `SUPABASE_URL` or `SUPABASE_SERVICE_KEY` is missing (fail-closed startup validation).
 
 The default local ports are backend `8000` and frontend `5173`. Override the frontend API with `VITE_API_BASE_URL` and include the frontend origin in `ALLOWED_ORIGINS`.
+
+> `backend/.env` is tracked in Git and contains live credentials. See
+> `docs/SECURITY.md` — this is an accepted stop-ship risk until credentials
+> are rotated and the file is removed from version control.
 
 ## RAG ingestion
 
@@ -26,7 +32,7 @@ Use the server-generated request ID to correlate browser responses, backend logs
 ```powershell
 # backend
 cd backend
-python -m unittest test_ai_service.py test_practice_chat.py
+python -m unittest test_ai_service.py test_practice_chat.py test_security.py
 python -m compileall -q app
 
 # frontend

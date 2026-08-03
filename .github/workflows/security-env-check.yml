@@ -1,0 +1,44 @@
+name: env-credential-check
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+jobs:
+  check-env-files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect new credential names or additional env files
+        shell: bash
+        run: |
+          set -euo pipefail
+          approved="backend/.env"            # sole approved exception (tracked-secret constraint)
+          env_files=$(git ls-files '**/.env' '**/.env.*' ':!:*.example' | sort -u)
+
+          unexpected=""
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            if [ "$f" != "$approved" ]; then
+              unexpected="$unexpected $f"
+            fi
+          done <<< "$env_files"
+
+          if [ -n "$unexpected" ]; then
+            echo "::error::Unexpected tracked environment files (only $approved is approved):$unexpected"
+            exit 1
+          fi
+
+          # Credential-like names are forbidden in tracked env files
+          # (SUPABASE_SERVICE_KEY exists only in the approved exception).
+          for f in $(git ls-files '**/.env*' ':!:*.example'); do
+            if [ "$f" = "$approved" ]; then
+              continue
+            fi
+            grep -Ein '^(SUPABASE_(SERVICE_KEY|SECRET)|SB_SECRET_|GROQ_API_KEY|PINECONE_API_KEY|JWT_SECRET|CEREBRAS_API_KEY|ANTHROPIC_API_KEY|OPENAI_API_KEY|.*(PASSWORD|SECRET|TOKEN|API_KEY|KEY)=)' "$f" \
+              && { echo "::error::Credential-like variable found in $f"; exit 1; } || true
+          done
+
+          echo "env check passed (only $approved is tracked)"

@@ -239,10 +239,10 @@ async def submit_answer(
 
 @router.get("/")
 async def list_submissions(
-    current_user: dict = {"id": "test_user"},
+    current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """Get current user's submission history."""
+    """Get current user's submission history (authenticated, owner-scoped)."""
     result = (
         db.table("submissions")
         .select("*, ai_corrections(*)")
@@ -257,10 +257,10 @@ async def list_submissions(
 @router.get("/{submission_id}")
 async def get_submission(
     submission_id: str,
-    current_user: dict = {"id": "test_user"},
+    current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """Get a single submission with its correction."""
+    """Get a single submission with its correction (owner-scoped)."""
     result = (
         db.table("submissions")
         .select("*, ai_corrections(*)")
