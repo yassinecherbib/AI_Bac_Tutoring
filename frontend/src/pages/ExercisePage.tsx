@@ -6,6 +6,7 @@ import { chatApi } from '../api/chat';
 import { useExerciseStore } from '../store/exerciseStore';
 import { useAuthStore } from '../store/authStore';
 import type { Exercise, AiCorrection, ChatMessage } from '../types';
+import { readApiError } from '../api/errors';
 
 /** Combine the 6 correction steps into one Amir response */
 function combineCorrectionToChat(c: AiCorrection): string {
@@ -64,8 +65,8 @@ export function ExercisePage() {
                 lang,
             });
             setCorrection(result.correction);
-        } catch (err: any) {
-            setSubmitError(err.response?.data?.detail || 'Erreur lors de la soumission');
+        } catch (err: unknown) {
+            setSubmitError(readApiError(err, 'Erreur lors de la soumission').message);
         } finally {
             setSubmitting(false);
         }

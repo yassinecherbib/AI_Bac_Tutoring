@@ -121,6 +121,23 @@ def _log_cache_stats(usage, label: str = "") -> None:
         pass
 
 
+def _contains_official_material(reply: str, official_answer: str, *, window: int = 10) -> bool:
+    """Detect a long verbatim answer fragment without logging either input."""
+    reply_tokens = re.findall(r"\w+", (reply or "").casefold())
+    official_tokens = re.findall(r"\w+", (official_answer or "").casefold())
+    if len(official_tokens) < window or len(reply_tokens) < window:
+        return False
+
+    reply_windows = {
+        tuple(reply_tokens[index:index + window])
+        for index in range(len(reply_tokens) - window + 1)
+    }
+    return any(
+        tuple(official_tokens[index:index + window]) in reply_windows
+        for index in range(len(official_tokens) - window + 1)
+    )
+
+
 def _safe_extract_reply(content: str) -> tuple[str, bool]:
     """Parse tutor JSON response → (reply, leaked)."""
     PLACEHOLDERS = [
@@ -150,8 +167,7 @@ def _safe_extract_reply(content: str) -> tuple[str, bool]:
             raise ValueError("Tutor response is missing tutor_reply")
 
         if reply and any(p in reply.lower() for p in PLACEHOLDERS):
-            logger.warning("tutor_reply looks like a leaked placeholder — discarding.")
-            reply = ""
+            raise ValueError("Tutor response contains a placeholder reply")
 
         return reply.strip(), leaked
     except (json.JSONDecodeError, AttributeError, KeyError, ValueError) as exc:
@@ -163,7 +179,6 @@ def _safe_extract_reply(content: str) -> tuple[str, bool]:
         raise AIUpstreamError(
             "AI_TUTOR_INVALID_RESPONSE", retryable=True, stage="Tutor"
         ) from exc
-
 
 def _groq_error_metadata(exc: Exception) -> tuple[Any, Any, Any]:
     response = getattr(exc, "response", None)
@@ -363,10 +378,18 @@ async def verify_student_answer(
         }
         if not isinstance(diagnostic, dict) or not required.issubset(diagnostic):
             raise ValueError("Verifier response is missing required fields")
+        errors = diagnostic.get("errors")
+        missing_concepts = diagnostic.get("missing_concepts")
         logger.info(
-            f"[Verifier] correct={diagnostic.get('correct')}, "
-            f"score={diagnostic.get('score_fraction', 0):.0%}, "
-            f"errors={diagnostic.get('errors', [])}"
+            "verifier_complete request_id=%s correct=%s score_fraction=%s "
+            "error_count=%s missing_concept_count=%s",
+            get_request_id(),
+            diagnostic.get("correct"),
+            diagnostic.get("score_fraction", 0),
+            len(errors) if isinstance(errors, list) else int(bool(errors)),
+            len(missing_concepts)
+            if isinstance(missing_concepts, list)
+            else int(bool(missing_concepts)),
         )
         return diagnostic
     except AIUpstreamError:
@@ -387,12 +410,12 @@ async def verify_student_answer(
 # ── Agent 2: Tutor (temp=0.5) — Verifier→Tutor orchestration ──────────────────
 
 async def generate_chat_response(
+    *,
     question: str = "",
     student_message: str = "",
-    chat_history: list = None,
-    official_correction: str = None,
+    chat_history: list | None = None,
+    official_correction: str | None = None,
     topic: str = "",
-    **kwargs,
 ) -> tuple[str, dict | None]:
     """
     Orchestrate Verifier → Tutor and return (reply, verifier_diagnostic).
@@ -409,11 +432,10 @@ async def generate_chat_response(
             "AI_NOT_CONFIGURED", retryable=False, stage="Tutor"
         )
 
-    # Resolve aliases from chat.py kwargs
-    msg        = student_message or kwargs.get("user_message") or ""
-    history    = chat_history    or kwargs.get("history")       or []
-    q          = question        or kwargs.get("student_work")  or ""
-    correction = official_correction or kwargs.get("ai_correction") or ""
+    msg = student_message or ""
+    history = chat_history or []
+    q = question or ""
+    correction = official_correction or ""
     # ── Step 1: Verifier ───────────────────────────────────────────────────────
     verifier_diagnostic = None
     if correction and correction.strip():
@@ -427,7 +449,7 @@ async def generate_chat_response(
     # This block is byte-for-byte identical for the entire exercise.
     system_prompt, exercise_context = get_chat_prompt(
         question=q,
-        topic=topic or kwargs.get("topic", ""),
+        topic=topic,
     )
 
     # ── Step 3: Assemble Tutor messages ───────────────────────────────────────
@@ -458,6 +480,9 @@ async def generate_chat_response(
     )
 
     reply, leaked = _safe_extract_reply(raw)
+
+    if _contains_official_material(reply, correction):
+        leaked = True
 
     if leaked:
         logger.warning("[Tutor] leak flag set — returning anti-leak fallback.")
@@ -532,7 +557,3 @@ async def generate_correction(
             retryable=True,
             stage="Correction",
         ) from exc
-
-
-# ── Backward compat alias ──────────────────────────────────────────────────────
-generate_response = generate_chat_response

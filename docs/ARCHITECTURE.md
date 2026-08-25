@@ -19,7 +19,7 @@
 
 1. `backend/app/main.py` creates the FastAPI application, installs CORS, and assigns request IDs and timing headers.
 2. Routers validate request schemas and enforce JWT authentication where required.
-3. `backend/app/services/rag_service.py` retrieves an official correction by exact metadata match first and semantic search second. Its cache key includes year, session, exercise, sub-question, and a question digest.
+3. `backend/app/services/rag_service.py` retrieves an official correction within the requested year/session/exercise scope, preferring the scoped match and using a scoped semantic fallback. Its cache key includes year, session, exercise, sub-question, and a question digest.
 4. `backend/app/services/ai_service.py` calls Groq with a bounded application retry policy. The verifier sees the official answer; the tutor receives only the verifier diagnostic and conversational context.
 5. `backend/app/database.py` sends PostgREST requests through a small synchronous/asynchronous client, logs only sanitized response metadata on failure, and fails closed at startup when the server-side Supabase URL or service key is missing.
 
@@ -48,4 +48,4 @@ Groq clients use a 30-second timeout and zero SDK retries. The application rotat
 - `src/pages/ExamPracticePage.tsx`: local question packs, structured local checks, initial submission, and follow-up chat state.
 - `src/pages/ExercisePage.tsx`: regular exercise correction and persisted chat.
 - `src/store`: authentication, language, exercise, and display state.
-- `src/data/bac*Questions.ts`: browser-rendered BAC practice packs.
+- `src/data/bac*Questions.ts`: browser-rendered BAC practice packs. Structured-question answer keys are intentionally bundled for immediate local feedback; they are the narrow exception to the server-only official-correction boundary.

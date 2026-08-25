@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import { readApiError } from '../api/errors';
 
 export function AuthPage() {
     const location = useLocation();
@@ -23,8 +24,8 @@ export function AuthPage() {
                 await register(email, password, fullName);
             }
             navigate('/exams');
-        } catch (err: any) {
-            setError(err.response?.data?.detail || 'Une erreur est survenue');
+        } catch (err: unknown) {
+            setError(readApiError(err, 'Une erreur est survenue').message);
         }
     };
 

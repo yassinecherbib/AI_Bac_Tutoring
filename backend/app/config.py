@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     # Pinecone (RAG)
     PINECONE_API_KEY: str
     PINECONE_INDEX_HOST: str = "tunibac-exercises-kp8pckz.svc.aped-4627-b74a.pinecone.io"
+    RAG_CACHE_MAX_ENTRIES: int = 256
 
     # JWT
     JWT_SECRET: str

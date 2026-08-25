@@ -34,7 +34,7 @@ export function ExamListPage() {
     const { data, isLoading: loading } = useQuery({
         queryKey: ['exams', { year: yearFilter, session: sessionFilter, section: sectionFilter }],
         queryFn: () => {
-            const queryParams: Record<string, any> = {};
+            const queryParams: Record<string, string | number> = {};
             if (yearFilter) queryParams.year = parseInt(yearFilter);
             if (sessionFilter) queryParams.session = sessionFilter;
             if (sectionFilter) queryParams.section = sectionFilter;
@@ -46,7 +46,11 @@ export function ExamListPage() {
 
     const setFilter = (key: string, val: string) => {
         const next = new URLSearchParams(params);
-        val ? next.set(key, val) : next.delete(key);
+        if (val) {
+            next.set(key, val);
+        } else {
+            next.delete(key);
+        }
         setParams(next);
     };
 

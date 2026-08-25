@@ -1,4 +1,5 @@
 import unittest
+import inspect
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -175,6 +176,23 @@ class GroqHardeningTests(unittest.IsolatedAsyncioTestCase):
             ai_service._safe_extract_reply("not-json")
 
         self.assertEqual(raised.exception.code, "AI_TUTOR_INVALID_RESPONSE")
+
+    def test_placeholder_tutor_json_is_an_invalid_upstream_response(self):
+        with self.assertRaises(ai_service.AIUpstreamError) as raised:
+            ai_service._safe_extract_reply(
+                '{"tutor_reply":"your socratic response here", "leaked_solution":false}'
+            )
+
+        self.assertEqual(raised.exception.code, "AI_TUTOR_INVALID_RESPONSE")
+
+    def test_chat_response_contract_has_no_alias_kwargs(self):
+        signature = inspect.signature(ai_service.generate_chat_response)
+
+        self.assertNotIn(
+            "kwargs",
+            [parameter.name for parameter in signature.parameters.values()
+             if parameter.kind is inspect.Parameter.VAR_KEYWORD],
+        )
 
     def test_failure_log_does_not_include_exception_message(self):
         error = RuntimeError("secret-key student-answer official-answer")

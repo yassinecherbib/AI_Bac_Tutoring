@@ -4,6 +4,8 @@ __pycache__/
 *.tsbuildinfo
 *.timestamp-*.mjs
 venv/
+.venv/
+.local-runtime/
 .env
 node_modules/
 dist/

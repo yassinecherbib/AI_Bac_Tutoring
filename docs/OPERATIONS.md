@@ -32,7 +32,7 @@ Use the server-generated request ID to correlate browser responses, backend logs
 ```powershell
 # backend
 cd backend
-python -m unittest test_ai_service.py test_practice_chat.py test_security.py
+python -m unittest discover -s . -p "test_*.py"
 python -m compileall -q app
 
 # frontend

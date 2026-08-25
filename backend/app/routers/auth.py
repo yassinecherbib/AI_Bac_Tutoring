@@ -18,6 +18,27 @@ from app.utils.auth import (
 )
 
 router = APIRouter()
+LOGIN_SELECT = f"{USER_SAFE_SELECT},password_hash"
+
+
+def _to_user_response(user: dict) -> UserResponse:
+    return UserResponse(
+        id=user["id"],
+        email=user["email"],
+        full_name=user["full_name"],
+        role=user["role"],
+        preferred_lang=user["preferred_lang"],
+        created_at=user["created_at"],
+    )
+
+
+def _issue_auth_tokens(user: dict) -> AuthTokens:
+    token_data = {"sub": user["id"], "role": user["role"]}
+    return AuthTokens(
+        access_token=create_access_token(token_data),
+        refresh_token=create_refresh_token(token_data),
+        user=_to_user_response(user),
+    )
 
 
 @router.post("/register", response_model=AuthTokens, status_code=201)
@@ -47,29 +68,13 @@ async def register(data: UserRegister, db=Depends(get_db)):
     )
     user = result.data[0]
 
-    # Generate tokens
-    token_data = {"sub": user["id"], "role": user["role"]}
-    access_token = create_access_token(token_data)
-    refresh_token = create_refresh_token(token_data)
-
-    return AuthTokens(
-        access_token=access_token,
-        refresh_token=refresh_token,
-        user=UserResponse(
-            id=user["id"],
-            email=user["email"],
-            full_name=user["full_name"],
-            role=user["role"],
-            preferred_lang=user["preferred_lang"],
-            created_at=user["created_at"],
-        ),
-    )
+    return _issue_auth_tokens(user)
 
 
 @router.post("/login", response_model=AuthTokens)
 async def login(data: UserLogin, db=Depends(get_db)):
     """Login with email and password."""
-    result = db.table("users").select("*").eq("email", data.email).execute()
+    result = db.table("users").select(LOGIN_SELECT).eq("email", data.email).execute()
 
     if not result.data:
         raise HTTPException(
@@ -85,22 +90,7 @@ async def login(data: UserLogin, db=Depends(get_db)):
             detail="Email ou mot de passe incorrect",
         )
 
-    token_data = {"sub": user["id"], "role": user["role"]}
-    access_token = create_access_token(token_data)
-    refresh_token = create_refresh_token(token_data)
-
-    return AuthTokens(
-        access_token=access_token,
-        refresh_token=refresh_token,
-        user=UserResponse(
-            id=user["id"],
-            email=user["email"],
-            full_name=user["full_name"],
-            role=user["role"],
-            preferred_lang=user["preferred_lang"],
-            created_at=user["created_at"],
-        ),
-    )
+    return _issue_auth_tokens(user)
 
 
 @router.post("/refresh", response_model=AuthTokens)
@@ -126,32 +116,10 @@ async def refresh_token(data: TokenRefresh, db=Depends(get_db)):
         )
 
     user = result.data[0]
-    token_data = {"sub": user["id"], "role": user["role"]}
-    new_access = create_access_token(token_data)
-    new_refresh = create_refresh_token(token_data)
-
-    return AuthTokens(
-        access_token=new_access,
-        refresh_token=new_refresh,
-        user=UserResponse(
-            id=user["id"],
-            email=user["email"],
-            full_name=user["full_name"],
-            role=user["role"],
-            preferred_lang=user["preferred_lang"],
-            created_at=user["created_at"],
-        ),
-    )
+    return _issue_auth_tokens(user)
 
 
 @router.get("/me", response_model=UserResponse)
 async def get_me(current_user: dict = Depends(get_current_user)):
     """Get current authenticated user profile."""
-    return UserResponse(
-        id=current_user["id"],
-        email=current_user["email"],
-        full_name=current_user["full_name"],
-        role=current_user["role"],
-        preferred_lang=current_user["preferred_lang"],
-        created_at=current_user["created_at"],
-    )
+    return _to_user_response(current_user)

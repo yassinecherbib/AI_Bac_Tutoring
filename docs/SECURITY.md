@@ -61,6 +61,9 @@ addition of new credential names or additional environment files;
 
 - Official corrections stay server-side and are retrieved through RAG for
   verification.
+- Structured practice packs intentionally include limited answer keys for
+  local feedback; those keys are not the persisted official-correction records
+  and are the only documented browser-visible answer material.
 - Practice follow-ups remain browser-held and do not persist chat rows.
 - Regular chat writes are scoped by the authenticated correction workflow and
   ownership checks.

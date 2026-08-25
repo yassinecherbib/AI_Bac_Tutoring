@@ -31,14 +31,6 @@ def create_app() -> FastAPI:
     origins = settings.allowed_origins_list
     logger.info("app_initializing allowed_origin_count=%s", len(origins))
     
-    # If using credentials, we cannot use wildcard "*"
-    # Replace wildcard with a broad set of locals if needed, or keep as is if specific
-    if "*" in origins and True: # allow_credentials=True
-         # If the user set *, and we need credentials, we should probably allow the common locals
-         # or just handle the error. For now, let's just log and see.
-         # Actually, FastAPI's CORSMiddleware will raise an error if origins=['*'] and credentials=True.
-         pass
-
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,

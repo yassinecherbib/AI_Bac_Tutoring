@@ -111,11 +111,11 @@ class SafeProjectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("password_hash", db.last.columns)
         self.assertNotIn("password_hash", current)
 
-    def test_login_only_path_keeping_star_select(self):
+    def test_login_uses_explicit_password_projection(self):
         with open("app/routers/auth.py", encoding="utf-8") as fh:
             source = fh.read()
-        select_star_calls = source.count('select("*")')
-        self.assertEqual(select_star_calls, 1, "only login may select password_hash")
+        self.assertEqual(source.count("select(LOGIN_SELECT)"), 1)
+        self.assertNotIn('select("*")', source)
 
 
 class FailClosedTests(unittest.TestCase):

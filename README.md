@@ -6,7 +6,7 @@ TuniBAC AI is a Tunisian Baccalaureate Informatique study platform. Students can
 
 - A React + TypeScript frontend for authentication, exams, exercises, practice mode, corrections, regular chat, and concept-gap views.
 - A FastAPI backend with custom JWT authentication, Supabase/PostgREST persistence, Pinecone retrieval, and Groq-powered tutoring.
-- A Socratic tutor using `openai/gpt-oss-120b` and a structured verifier using `llama-3.3-70b-versatile`.
+- A Socratic tutor and structured verifier using `openai/gpt-oss-120b` through Groq.
 - BAC question packs in `frontend/src/data` and canonical retrieval sources in `backend/data`.
 
 Practice mode keeps its conversation in the browser. The first answer uses `POST /api/v1/submissions/`; subsequent messages use `POST /api/v1/chat/{practice_id}/message`, retrieve the official answer on the server, and do not write `chat_messages`. Regular exercise chats remain persisted.
@@ -66,7 +66,7 @@ npm run build
 
 ## Data and ingestion
 
-The root `bac_info_YYYY_qa.md` files are source material for the maintained ingestion scripts. Use `backend/scripts/ingest_all.py` for a complete BAC 2015-2019 ingest or `backend/scripts/ingest_2015_2018.py` for the older Q&A format. Do not send official answers to the browser; they remain RAG metadata used by the verifier.
+The root `bac_info_YYYY_qa.md` files are source material for the maintained ingestion scripts. Use `backend/scripts/ingest_all.py` for a complete BAC 2015-2019 ingest or `backend/scripts/ingest_2015_2018.py` for the older Q&A format. Official corrections remain server-side RAG metadata used by the verifier. Structured practice packs intentionally bundle their small answer keys for local feedback; those keys are the documented browser-visible exception.
 
 ## API and operations documentation
 
@@ -77,4 +77,4 @@ The root `bac_info_YYYY_qa.md` files are source material for the maintained inge
 
 ## Security note
 
-The current Supabase project has RLS disabled on public tables and broad `anon`/`authenticated` grants. This was observed during verification and is intentionally not changed by this cleanup because enabling RLS without complete policies would block access. Treat the tracked environment file as sensitive, rotate exposed credentials when possible, and design table-specific policies before enabling RLS.
+The tracked Supabase hardening migration enables RLS on the application tables with no `anon`/`authenticated` policies and grants the server-only `service_role` the narrow privileges required by FastAPI. The migration includes the pre-hardening snapshot; verify the live project after applying migrations rather than assuming local files change a remote database. Treat the tracked environment file as sensitive and rotate exposed credentials before production use.

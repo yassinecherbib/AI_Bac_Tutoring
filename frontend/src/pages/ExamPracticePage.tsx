@@ -1,36 +1,22 @@
 import { useEffect, useState, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import axios from 'axios';
 import { chatApi } from '../api/chat';
 import { submissionsApi } from '../api/submissions';
+import { readApiError } from '../api/errors';
 import { useAuthStore } from '../store/authStore';
 import { useExerciseStore } from '../store/exerciseStore';
 import type { PracticeQuestion, ChatMessage } from '../types';
-
-/* ───── Types ───── */
-
-interface CheckResult {
-    isFullyCorrect: boolean;
-    /** per option-id: true = correct, false = wrong, undefined = not checkable */
-    perOption: Record<string, boolean>;
-    amirMessage: string;
-}
-
-interface ChatFailure {
-    content: string;
-    message: string;
-    requestId?: string;
-    retryable: boolean;
-}
-
-interface PracticeExamMeta {
-    year: number;
-    title: string;
-    subtitle: string;
-    duration: string;
-    coefficient: number | string;
-    totalPoints: number;
-}
+import {
+    buildAnswerText,
+    buildPracticeId,
+    checkLocally,
+    formatPracticeQuestion,
+    getPracticeExerciseNumber,
+    isPracticeExamMeta,
+    type ChatFailure,
+    type CheckResult,
+    type PracticeExamMeta,
+} from './examPracticeLogic';
 
 type QuestionPackModule = Record<string, unknown>;
 
@@ -38,125 +24,6 @@ const QUESTION_PACK_LOADERS = import.meta.glob<QuestionPackModule>(
     '../data/bac*Questions.ts',
 );
 const EMPTY_QUESTIONS: PracticeQuestion[] = [];
-
-function isPracticeExamMeta(value: unknown): value is PracticeExamMeta {
-    if (!value || typeof value !== 'object') return false;
-    const meta = value as Record<string, unknown>;
-    return typeof meta.year === 'number'
-        && typeof meta.title === 'string'
-        && typeof meta.subtitle === 'string'
-        && typeof meta.duration === 'string'
-        && (typeof meta.coefficient === 'number' || typeof meta.coefficient === 'string')
-        && typeof meta.totalPoints === 'number';
-}
-
-/* ───── Local correctness checker ─────────────────────────────────────────────
-   For structured questions (vrai_faux, fill_table) we compare against the
-   correctAnswers stored in the question data — no network call needed.
-   For text/code we return null and let the RAG backend handle it.
-────────────────────────────────────────────────────────────────────────────── */
-
-function checkLocally(
-    q: PracticeQuestion,
-    vfAnswers: Record<string, string>,
-    fillAnswers: Record<string, string>,
-): CheckResult | null {
-    if (!q.correctAnswers) return null;
-
-    if (q.type === 'vrai_faux') {
-        const perOption: Record<string, boolean> = {};
-        let allCorrect = true;
-        const wrongOpts: string[] = [];
-
-        for (const opt of q.options || []) {
-            const student = vfAnswers[opt.id];
-            const correct = q.correctAnswers[opt.id];
-            if (!student) { allCorrect = false; continue; }
-            const isRight = student === correct;
-            perOption[opt.id] = isRight;
-            if (!isRight) {
-                allCorrect = false;
-                wrongOpts.push(`"${opt.label}" : la bonne réponse est **${correct}**`);
-            }
-        }
-
-        const isFullyCorrect = allCorrect && Object.keys(perOption).length === (q.options?.length ?? 0);
-
-        let amirMessage: string;
-        if (isFullyCorrect) {
-            amirMessage = `🎉 Félicitations ! Toutes tes réponses sont correctes.\n\n`
-                + `Voici un rappel des bonnes réponses :\n`
-                + (q.options || []).map(o => `• ${o.label} → **${q.correctAnswers![o.id]}**`).join('\n');
-        } else {
-            if (Object.keys(perOption).length === 0) {
-                amirMessage = `⚠️ Tu n'as pas encore répondu à toutes les propositions.`;
-            } else {
-                // Socratic approach: hint instead of full correction
-                const firstWrong = q.options?.find(o => perOption[o.id] === false);
-                const wrongCount = wrongOpts.length;
-                
-                amirMessage = `Il y a **${wrongCount}** erreur${wrongCount > 1 ? 's' : ''} dans tes réponses. 🧐\n\n`
-                    + (firstWrong 
-                        ? `Regarde bien la proposition : "${firstWrong.label}".\n`
-                        + `Est-ce que tu es sûr de ton choix ? Réfléchis à la définition du concept en question ou aux conditions d'exécution de ce code.\n\n`
-                        : "")
-                    + `Essaie de corriger les éléments en rouge et soumets à nouveau !`;
-            }
-        }
-
-        return { isFullyCorrect, perOption, amirMessage };
-    }
-
-    if (q.type === 'fill_table') {
-        const perOption: Record<string, boolean> = {};
-        let allCorrect = true;
-        const wrong: string[] = [];
-
-        for (const opt of q.options || []) {
-            const student = (fillAnswers[opt.id] || '').trim();
-            const correct = q.correctAnswers[opt.id];
-            if (!student) { allCorrect = false; continue; }
-            const isRight = student === correct;
-            perOption[opt.id] = isRight;
-            if (!isRight) {
-                allCorrect = false;
-                wrong.push(`${opt.label} : ta réponse est **${student}**, la bonne valeur est **${correct}**`);
-            }
-        }
-
-        const isFullyCorrect = allCorrect && Object.keys(perOption).length === (q.options?.length ?? 0);
-
-        const amirMessage = isFullyCorrect
-            ? `🎉 Parfait ! Toutes les valeurs du tableau sont correctes.`
-            : `Voici les corrections :\n\n`
-            + wrong.map(w => `• ${w}`).join('\n');
-
-        return { isFullyCorrect, perOption, amirMessage };
-    }
-
-    return null;
-}
-
-/* ───── Build answer string for the backend ─────────────────────────────── */
-
-function buildAnswerText(
-    q: PracticeQuestion,
-    vfAnswers: Record<string, string>,
-    fillAnswers: Record<string, string>,
-    textAnswers: Record<string, string>,
-): string {
-    if (q.type === 'vrai_faux') {
-        return (q.options || [])
-            .map((opt) => `${opt.label}: ${vfAnswers[opt.id] || '(non répondu)'}`)
-            .join('\n');
-    }
-    if (q.type === 'fill_table') {
-        return (q.options || [])
-            .map((opt) => `${opt.label} ${fillAnswers[opt.id] || '(non répondu)'}`)
-            .join('\n');
-    }
-    return textAnswers[q.id] || '';
-}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    COMPONENT
@@ -320,12 +187,10 @@ export function ExamPracticePage() {
                 const answerText = buildAnswerText(currentQ, vfA, fillA, textAnswers);
                 if (!answerText.trim()) { setSubmitting(false); return; }
 
-                const fullQuestion = currentQ.codeBlock
-                    ? `${currentQ.questionText}\n\nAlgorithme donné :\n${currentQ.codeBlock}`
-                    : currentQ.questionText;
+                const fullQuestion = formatPracticeQuestion(currentQ);
 
                 const result = await submissionsApi.submit({
-                    exercise_id: `practice-${meta.year}-${currentQ.id}`,
+                    exercise_id: buildPracticeId(meta.year, currentQ.id),
                     answer_text: `[Question: ${currentQ.questionLabel}]\n${fullQuestion}\n\n[Réponse de l'étudiant:]\n${answerText}`,
                     lang,
                 });
@@ -364,13 +229,14 @@ export function ExamPracticePage() {
             }
 
             setSubmitted((prev) => new Set(prev).add(currentQ.id));
-        } catch (err: any) {
+        } catch (err: unknown) {
+            const apiError = readApiError(err, 'Vérifie ta connexion et réessaie.');
             const errorMsg: ChatMessage = {
                 id: `error-${Date.now()}`,
                 correction_id: '',
                 user_id: 'amir',
                 role: 'ASSISTANT',
-                content: `⚠️ Désolé, je n'ai pas pu analyser ta réponse. ${err.response?.data?.detail || 'Vérifie ta connexion et réessaie.'}`,
+                content: `⚠️ Désolé, je n'ai pas pu analyser ta réponse. ${apiError.message}`,
                 created_at: new Date().toISOString(),
             };
             setChatMessages((prev) => ({
@@ -417,14 +283,8 @@ export function ExamPracticePage() {
         setSendingChat(prev => ({ ...prev, [qId]: true }));
 
         try {
-            const fullQuestion = question.codeBlock
-                ? `${question.questionText}\n\n${question.codeBlock}`
-                : question.questionText;
-            const exerciseNumber = Number(
-                question.exerciseLabel.match(/\d+/)?.[0]
-                ?? question.id.match(/ex(\d+)/)?.[1]
-                ?? 1,
-            );
+            const fullQuestion = formatPracticeQuestion(question);
+            const exerciseNumber = getPracticeExerciseNumber(question);
             const lastExistingMessage = existingMessages[existingMessages.length - 1];
             const historySource = isRetry
                 && lastExistingMessage?.role === 'USER'
@@ -432,7 +292,7 @@ export function ExamPracticePage() {
                 ? existingMessages.slice(0, -1)
                 : existingMessages;
 
-            const amirMsg = await chatApi.sendMessage(`practice-${meta.year}-${question.id}`, {
+            const amirMsg = await chatApi.sendMessage(buildPracticeId(meta.year, question.id), {
                 content: text,
                 history: historySource.map(message => ({
                     role: message.role,
@@ -458,20 +318,14 @@ export function ExamPracticePage() {
             }));
         } catch (err: unknown) {
             console.error('Chat error:', err);
-            const detail = axios.isAxiosError<{
-                detail?: {
-                    message?: string;
-                    request_id?: string;
-                    retryable?: boolean;
-                };
-            }>(err) ? err.response?.data?.detail : undefined;
+            const apiError = readApiError(err, 'Amir est temporairement indisponible.');
             setChatErrors(prev => ({
                 ...prev,
                 [qId]: {
                     content: text,
-                    message: detail?.message || "Amir est temporairement indisponible.",
-                    requestId: detail?.request_id,
-                    retryable: detail?.retryable ?? true,
+                    message: apiError.message,
+                    requestId: apiError.requestId,
+                    retryable: apiError.retryable,
                 },
             }));
         } finally {

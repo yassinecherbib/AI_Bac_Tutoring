@@ -40,7 +40,7 @@ The server validates the year and exercise number against the `practice-{year}-{
 
 ## Regular chat request
 
-Regular chat accepts the same `content` field and optional legacy context fields. The backend loads the correction and recent persisted messages, inserts the user message, calls the verifier/tutor pipeline, then inserts the assistant message.
+Regular chat accepts the `content` field and retains a few legacy context fields for request compatibility, but canonical grounding is always loaded from the server and client-supplied correction text is ignored. The backend reads recent persisted messages before inserting the current user message, calls the verifier/tutor pipeline, then inserts the assistant message.
 
 ## AI failure response
 
