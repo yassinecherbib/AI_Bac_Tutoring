@@ -5,7 +5,6 @@ from pydantic import ValidationError
 from app.schemas.chat import ChatMessageCreate
 from app.services import rag_service
 from app.services.ai_service import _contains_official_material
-from app.services.practice_grading import grade_structured_attempt
 
 
 class RetrievalIdentityTests(unittest.TestCase):
@@ -46,12 +45,6 @@ class SafeBoundaryTests(unittest.TestCase):
                 turn_id="turn-12345678",
                 official_correction="must not be accepted",
             )
-
-    def test_structured_grade_never_returns_correct_values(self):
-        grade = grade_structured_attempt(2019, "ex1-q1a", {"prop1": "V", "prop2": "F", "prop3": "F", "prop4": "V"})
-        self.assertIsNotNone(grade)
-        self.assertFalse(grade.is_fully_correct)
-        self.assertNotIn("F", grade.message)
 
     def test_long_official_answer_fragment_is_treated_as_leak(self):
         official = "un deux trois quatre cinq six sept huit neuf dix onze douze treize"

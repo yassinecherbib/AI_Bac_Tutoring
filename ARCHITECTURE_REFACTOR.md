@@ -2,10 +2,11 @@
 
 ## Findings
 
-- The frontend practice workflow loaded answer keys with its question packs.
+- The frontend practice workflow loads structured answer keys with its question packs.
 - RAG retrieval did not constrain Pinecone searches by session and semantic fallback could cross exercise boundaries.
 - Chat accepted legacy correction context from the browser and persisted its user turn concurrently with history loading.
-- Refresh rotation and submission finalization used separate remote writes.
+- An unused server-side refresh-session path and local rate limiter had been added
+  without callers.
 - The access token was duplicated between the Axios client and Zustand.
 
 ## Confirmed bugs
@@ -28,20 +29,19 @@
 
 ## Changes completed
 
-- Moved structured practice keys to backend-only `practice_grading` and removed
-  them from every frontend question pack.
-- Added an answer-free structured-practice check endpoint.
+- Kept the active structured-practice workflow local and removed the unregistered
+  backend practice-grading route, schema, service, and frontend API client.
 - Constrained exact and semantic RAG search by year, session, and exercise;
   added hit validation, a score floor, bounded LRU cache, and request coalescing.
 - Replaced AI keyword-alias contracts with `TutorTurn`, `TutorResult`, and a
   strict verifier model; verifier signals never leave the backend.
 - Made regular chat server-authoritative, deterministic about history, and
   transaction-ready through a chat-turn RPC.
-- Made refresh rotation, submission finalization/failure, and admin
-  exercise-plus-correction creation database-atomic through migration RPCs.
-- Removed browser-visible refresh credentials and duplicated Zustand token state.
-- Added bounded local limiter storage, request IDs for mutation contracts, and
-  application CI.
+- Kept the active JWT refresh flow and removed the unused server-side refresh
+  session implementation and local in-process limiter. A forward migration
+  drops their unused database objects.
+- Removed duplicated Zustand token state and added request IDs for mutation
+  contracts and application CI.
 
 ## Tests added
 
@@ -53,12 +53,13 @@
 
 - Database migration functions cannot be verified locally because the Supabase CLI is not installed.
 - Live exam records currently have no exercises; content-dependent production workflows remain unverified.
-- Durable `ai_operations` and rate-limit tables are provisioned but not yet
-  wired into every paid operation; the existing local limiter remains a safety
-  net until that migration is deployed and the next migration slice activates it.
+- Durable `ai_operations` remains provisioned for a future operation-idempotency
+  slice; no rate-limit implementation is currently active.
 
 ## Future improvements
 
 - Move the remaining public practice pack metadata behind a server-owned API.
-- Wire durable AI-operation quotas into all provider calls and add import-graph
-  checks after the current feature migration is complete.
+- If server-owned structured practice grading becomes necessary, reintroduce one
+  complete feature path with a registered route, client, and end-to-end tests.
+- Wire durable AI-operation idempotency into the active provider calls and add
+  import-graph checks after that feature is designed.
