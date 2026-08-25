@@ -185,6 +185,7 @@ async def send_chat_message(
             get_request_id(), correction_id, exc.stage, exc.code,
         )
         raise AIServiceError(
+            code=exc.code,
             retryable=exc.retryable,
         ) from exc
     except Exception as exc:

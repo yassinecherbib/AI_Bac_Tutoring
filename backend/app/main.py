@@ -4,10 +4,11 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.database import validate_supabase_config
-from app.utils.request_context import reset_request_id, set_request_id
+from app.utils.request_context import get_request_id, reset_request_id, set_request_id
 
 
 logger = logging.getLogger(__name__)
@@ -76,6 +77,36 @@ def create_app() -> FastAPI:
             return response
         finally:
             reset_request_id(token)
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception):
+        """Return a redacted JSON error so browser clients keep CORS headers.
+
+        Unhandled exceptions otherwise escape Starlette's CORS middleware and
+        appear in browsers as a misleading network/CORS failure. Keep the
+        server-side traceback in logs, but expose only a request-correlated,
+        retry-safe error envelope to clients.
+        """
+        request_id = getattr(request.state, "request_id", get_request_id())
+        logger.exception(
+            "unhandled_request_exception request_id=%s method=%s path=%s",
+            request_id,
+            request.method,
+            request.url.path,
+            exc_info=exc,
+        )
+        return JSONResponse(
+            status_code=500,
+            content={
+                "detail": {
+                    "code": "INTERNAL_SERVER_ERROR",
+                    "message": "Une erreur interne est survenue.",
+                    "retryable": False,
+                    "request_id": request_id,
+                }
+            },
+            headers={"X-Request-ID": request_id},
+        )
 
     # Register routers
     from app.routers import auth, exams, exercises, submissions, corrections, chat, admin, analytics

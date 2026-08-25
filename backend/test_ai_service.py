@@ -159,7 +159,7 @@ class GroqHardeningTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(result, valid)
         kwargs = client.chat.completions.create.await_args.kwargs
-        self.assertEqual(kwargs["model"], "llama-3.3-70b-versatile")
+        self.assertEqual(kwargs["model"], "openai/gpt-oss-120b")
 
     async def test_malformed_verifier_response_is_diagnostic_failure(self):
         client = fake_client(groq_response('{"correct": true}'))

@@ -20,7 +20,9 @@ class Settings(BaseSettings):
     GROQ_API_KEY_2: str = ""
     GROQ_API_KEY_3: str = ""
     GROQ_MODEL: str = "openai/gpt-oss-120b"
-    GROQ_VERIFIER_MODEL: str = "llama-3.3-70b-versatile"
+    # Keep the verifier on a model present in Groq's current catalog. The
+    # previously used llama-3.3-70b-versatile was retired and returns 404.
+    GROQ_VERIFIER_MODEL: str = "openai/gpt-oss-120b"
 
     # Pinecone (RAG)
     PINECONE_API_KEY: str
@@ -33,7 +35,7 @@ class Settings(BaseSettings):
     JWT_REFRESH_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
 
     # CORS
-    ALLOWED_ORIGINS: str = "http://localhost:5173"
+    ALLOWED_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     @property
     def allowed_origins_list(self) -> list[str]:

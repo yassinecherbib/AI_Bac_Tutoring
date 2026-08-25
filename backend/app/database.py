@@ -4,6 +4,7 @@ Replaces the supabase-py package to avoid build issues on Python 3.14.
 """
 
 import logging
+import re
 import time
 
 import httpx
@@ -75,6 +76,30 @@ class SupabaseTable:
 
     def neq(self, column: str, value) -> "SupabaseTable":
         self._params[column] = f"neq.{value}"
+        return self
+
+    def in_(self, column: str, values: list | tuple | set) -> "SupabaseTable":
+        """Filter a column against a finite set using PostgREST's ``in`` syntax.
+
+        UUIDs and other simple identifiers can be sent without quoting. Values
+        containing punctuation are CSV-quoted so commas and parentheses cannot
+        change the filter expression. ``httpx`` URL-encodes the final query
+        parameter when the request is sent.
+        """
+        if not values:
+            # PostgREST has no useful empty ``in`` expression. Keep the query
+            # valid and guaranteed to return no rows.
+            self._params[column] = "in.(null)"
+            return self
+
+        rendered = []
+        for value in values:
+            text = str(value)
+            if re.fullmatch(r"[A-Za-z0-9_.:-]+", text):
+                rendered.append(text)
+            else:
+                rendered.append('"' + text.replace('"', '\\"') + '"')
+        self._params[column] = f"in.({','.join(rendered)})"
         return self
 
     def order(self, column: str, desc: bool = False) -> "SupabaseTable":

@@ -74,7 +74,7 @@ if keys:
     )
 else:
     MODEL = "openai/gpt-oss-120b"
-    MODEL_VERIFIER = "llama-3.3-70b-versatile"
+    MODEL_VERIFIER = "openai/gpt-oss-120b"
     logger.warning("groq_pool_unconfigured key_count=0")
 
 class AIUpstreamError(RuntimeError):
