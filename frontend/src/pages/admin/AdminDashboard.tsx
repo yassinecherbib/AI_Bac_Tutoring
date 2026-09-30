@@ -96,7 +96,7 @@ export function AdminDashboard() {
         return (
             <div className="page-wrapper">
                 <div className="container" style={{ textAlign: 'center', padding: '4rem' }}>
-                    <h2>🔒 Accès réservé aux administrateurs</h2>
+                    <h2>Accès réservé aux administrateurs</h2>
                 </div>
             </div>
         );
@@ -105,8 +105,8 @@ export function AdminDashboard() {
     return (
         <div className="page-wrapper">
             <div className="container">
-                <h1 style={{ fontSize: '1.75rem', fontWeight: 800, marginBottom: '2rem' }}>
-                    ⚙️ Administration
+                <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '2rem' }}>
+                    Administration
                 </h1>
 
                 {/* Action Buttons */}
@@ -206,7 +206,7 @@ export function AdminDashboard() {
                             <div className="spinner" style={{ margin: '0 auto' }} />
                         </div>
                     ) : (
-                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
+                        <table className="data-table">
                             <thead>
                                 <tr style={{ borderBottom: '2px solid var(--gray-200)' }}>
                                     <th style={{ padding: '0.75rem 1rem', textAlign: 'left', fontWeight: 700, color: 'var(--gray-600)' }}>Année</th>
@@ -237,7 +237,7 @@ export function AdminDashboard() {
                                                 className="btn btn-ghost"
                                                 style={{ fontSize: '0.8rem', color: 'var(--error-500)' }}
                                             >
-                                                🗑️ Supprimer
+                                                Supprimer
                                             </button>
                                         </td>
                                     </tr>

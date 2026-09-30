@@ -25,7 +25,7 @@
 - Project design source: `DESIGN.md`.
 - Token ownership: existing runtime canonical (Model B).
 - Runtime source: `frontend/src/index.css` semantic variables.
-- Supported themes: system, light, dark.
+- Supported themes: light and dark through the existing saved toggle.
 - Drift gate: DESIGN lint, premium audit, raw-color and legacy-class searches, browser comparison.
 
 ## Canonical UI Map
@@ -73,7 +73,7 @@
 ## Navigation and responsive behavior
 
 - Titles follow `{Page} — TuniBAC AI`; loading, not-found, and forbidden states own honest titles.
-- Public routes use the marketing header. Study routes use a desktop rail and mobile bottom navigation. Active practice uses focus mode.
+- All routes use the existing top navigation. It wraps at narrow widths without hiding available actions; practice keeps the same navigation.
 - Breadcrumbs show real exam hierarchy. Browser Back preserves URL-owned filters.
 - 403 explains the Admin role boundary; 404 does not imply permission failure.
 - Sticky UI uses scroll padding and never obscures focused content.

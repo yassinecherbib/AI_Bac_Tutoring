@@ -5,6 +5,7 @@ from uuid import uuid4
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.types import ASGIApp
 
 from app.config import settings
 from app.database import validate_supabase_config
@@ -14,7 +15,7 @@ from app.utils.request_context import get_request_id, reset_request_id, set_requ
 logger = logging.getLogger(__name__)
 
 
-def create_app() -> FastAPI:
+def create_app() -> ASGIApp:
     """Create the API application and install request-wide middleware/routers."""
 
     validate_supabase_config()
@@ -27,18 +28,11 @@ def create_app() -> FastAPI:
         redoc_url="/redoc",
     )
 
-    # CORS
+    # Keep CORS outside FastAPI's ServerErrorMiddleware. Otherwise unhandled
+    # exceptions are converted to 500 responses before CORS can add its headers,
+    # and browser clients report the server error as a misleading CORS failure.
     origins = settings.allowed_origins_list
     logger.info("app_initializing allowed_origin_count=%s", len(origins))
-    
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=origins,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-        expose_headers=["X-Process-Time", "X-Server-Stamps", "X-Request-ID"],
-    )
 
     # Request correlation + timing. The ID is generated server-side so an
     # untrusted client cannot forge log correlations.
@@ -116,7 +110,14 @@ def create_app() -> FastAPI:
     async def health_check():
         return {"status": "ok", "service": "TuniBAC AI API", "version": "1.0.0"}
 
-    return app
+    return CORSMiddleware(
+        app=app,
+        allow_origins=origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=["X-Process-Time", "X-Server-Stamps", "X-Request-ID"],
+    )
 
 
 app = create_app()

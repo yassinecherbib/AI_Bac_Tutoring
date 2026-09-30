@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { examsApi } from '../api/exams';
+import { Icon } from '../components/ui/Icon';
 
 const YEARS = Array.from({ length: 16 }, (_, i) => 2009 + i).reverse();
 
@@ -59,13 +60,13 @@ export function ExamListPage() {
             <div className="container">
                 {/* Header */}
                 <div style={{ marginBottom: '2rem' }}>
-                    <h1 style={{ fontSize: '2rem', fontWeight: 800, marginBottom: '0.5rem' }}>
-                        📚 Examens BAC Informatique
+                    <h1 style={{ fontSize: '2rem', fontWeight: 700, marginBottom: '0.5rem' }}>
+                        Examens BAC Informatique
                     </h1>
                     {yearFilter ? (
                         <p style={{
                             fontSize: '1.35rem',
-                            fontWeight: 800,
+                            fontWeight: 700,
                             color: 'var(--primary-700)',
                             letterSpacing: '-0.02em',
                             marginBottom: '0.35rem',
@@ -81,148 +82,148 @@ export function ExamListPage() {
                 </div>
 
                 {/* Interactive Practice Banners */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '2rem' }}>
-                    <Link to="/practice/2019" style={{ textDecoration: 'none' }}>
+                <div className="practice-year-list">
+                    <Link to="/practice/2019" className="practice-year-link">
                         <div
-                            className="glass-card"
+                            className="glass-card practice-year-row"
                             style={{
                                 padding: '1.5rem 2rem',
-                                background: 'linear-gradient(135deg, var(--primary-50), var(--primary-100))',
-                                borderLeft: '4px solid var(--primary-500)',
+                                background: 'var(--bg-card)',
+                                borderLeft: '1px solid var(--border-card)',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
                                 gap: '1rem',
                                 flexWrap: 'wrap',
-                                animation: 'slide-up 0.3s ease-out',
+
                             }}
                         >
                             <div>
-                                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--primary-800)', marginBottom: '0.25rem' }}>
-                                    🎓 Mode Pratique Interactif — BAC 2019
+                                <div style={{ fontSize: '1.1rem', fontWeight: 650, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
+                                    Mode Pratique Interactif — BAC 2019
                                 </div>
-                                <div style={{ fontSize: '0.85rem', color: 'var(--primary-600)' }}>
+                                <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
                                     Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Amir
                                 </div>
                             </div>
-                            <span className="btn btn-primary" style={{ flexShrink: 0 }}>
+                            <span className="practice-year-action">
                                 Pratiquer →
                             </span>
                         </div>
                     </Link>
-                    <Link to="/practice/2018" style={{ textDecoration: 'none' }}>
+                    <Link to="/practice/2018" className="practice-year-link">
                         <div
-                            className="glass-card"
+                            className="glass-card practice-year-row"
                             style={{
                                 padding: '1.5rem 2rem',
-                                background: 'linear-gradient(135deg, var(--primary-50), var(--primary-100))',
-                                borderLeft: '4px solid var(--primary-500)',
+                                background: 'var(--bg-card)',
+                                borderLeft: '1px solid var(--border-card)',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
                                 gap: '1rem',
                                 flexWrap: 'wrap',
-                                animation: 'slide-up 0.3s ease-out',
+
                             }}
                         >
                             <div>
-                                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--primary-800)', marginBottom: '0.25rem' }}>
-                                    🎓 Mode Pratique Interactif — BAC 2018
+                                <div style={{ fontSize: '1.1rem', fontWeight: 650, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
+                                    Mode Pratique Interactif — BAC 2018
                                 </div>
-                                <div style={{ fontSize: '0.85rem', color: 'var(--primary-600)' }}>
+                                <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
                                     Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Amir
                                 </div>
                             </div>
-                            <span className="btn btn-primary" style={{ flexShrink: 0 }}>
+                            <span className="practice-year-action">
                                 Pratiquer →
                             </span>
                         </div>
                     </Link>
-                    <Link to="/practice/2017" style={{ textDecoration: 'none' }}>
+                    <Link to="/practice/2017" className="practice-year-link">
                         <div
-                            className="glass-card"
+                            className="glass-card practice-year-row"
                             style={{
                                 padding: '1.5rem 2rem',
-                                background: 'linear-gradient(135deg, var(--primary-50), var(--primary-100))',
-                                borderLeft: '4px solid var(--primary-500)',
+                                background: 'var(--bg-card)',
+                                borderLeft: '1px solid var(--border-card)',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
                                 gap: '1rem',
                                 flexWrap: 'wrap',
-                                animation: 'slide-up 0.3s ease-out',
+
                             }}
                         >
                             <div>
-                                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--primary-800)', marginBottom: '0.25rem' }}>
-                                    🎓 Mode Pratique Interactif — BAC 2017
+                                <div style={{ fontSize: '1.1rem', fontWeight: 650, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
+                                    Mode Pratique Interactif — BAC 2017
                                 </div>
-                                <div style={{ fontSize: '0.85rem', color: 'var(--primary-600)' }}>
+                                <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
                                     Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Amir
                                 </div>
                             </div>
-                            <span className="btn btn-primary" style={{ flexShrink: 0 }}>
+                            <span className="practice-year-action">
                                 Pratiquer →
                             </span>
                         </div>
                     </Link>
-                    <Link to="/practice/2016" style={{ textDecoration: 'none' }}>
+                    <Link to="/practice/2016" className="practice-year-link">
                         <div
-                            className="glass-card"
+                            className="glass-card practice-year-row"
                             style={{
                                 padding: '1.5rem 2rem',
-                                background: 'linear-gradient(135deg, var(--primary-50), var(--primary-100))',
-                                borderLeft: '4px solid var(--primary-500)',
+                                background: 'var(--bg-card)',
+                                borderLeft: '1px solid var(--border-card)',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
                                 gap: '1rem',
                                 flexWrap: 'wrap',
-                                animation: 'slide-up 0.3s ease-out',
+
                             }}
                         >
                             <div>
-                                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--primary-800)', marginBottom: '0.25rem' }}>
-                                    🎓 Mode Pratique Interactif — BAC 2016
+                                <div style={{ fontSize: '1.1rem', fontWeight: 650, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
+                                    Mode Pratique Interactif — BAC 2016
                                 </div>
-                                <div style={{ fontSize: '0.85rem', color: 'var(--primary-600)' }}>
+                                <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
                                     Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Amir
                                 </div>
                             </div>
-                            <span className="btn btn-primary" style={{ flexShrink: 0 }}>
+                            <span className="practice-year-action">
                                 Pratiquer →
                             </span>
                         </div>
                     </Link>
-                    <Link to="/practice/2015" style={{ textDecoration: 'none' }}>
+                    <Link to="/practice/2015" className="practice-year-link">
                         <div
-                            className="glass-card"
+                            className="glass-card practice-year-row"
                             style={{
                                 padding: '1.5rem 2rem',
-                                background: 'linear-gradient(135deg, var(--primary-50), var(--primary-100))',
-                                borderLeft: '4px solid var(--primary-500)',
+                                background: 'var(--bg-card)',
+                                borderLeft: '1px solid var(--border-card)',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
                                 gap: '1rem',
                                 flexWrap: 'wrap',
-                                animation: 'slide-up 0.3s ease-out',
+
                             }}
                         >
                             <div>
-                                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--primary-800)', marginBottom: '0.25rem' }}>
-                                    🎓 Mode Pratique Interactif — BAC 2015
+                                <div style={{ fontSize: '1.1rem', fontWeight: 650, color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
+                                    Mode Pratique Interactif — BAC 2015
                                 </div>
-                                <div style={{ fontSize: '0.85rem', color: 'var(--primary-600)' }}>
+                                <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
                                     Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Amir
                                 </div>
                             </div>
-                            <span className="btn btn-primary" style={{ flexShrink: 0 }}>
+                            <span className="practice-year-action">
                                 Pratiquer →
                             </span>
                         </div>
@@ -230,18 +231,17 @@ export function ExamListPage() {
                 </div>
 
                 {/* Filter Bar */}
-                <div style={{
+                <div className="catalog-filters" style={{
                     display: 'flex',
                     flexWrap: 'wrap',
                     gap: '0.75rem',
                     marginBottom: '2rem',
-                    animation: 'slide-up 0.3s ease-out',
+                    animation: 'none',
                 }}>
                     <select
                         value={yearFilter || ''}
                         onChange={(e) => setFilter('year', e.target.value)}
                         className="input-field"
-                        style={{ width: 'auto', minWidth: 180 }}
                     >
                         <option value="">Toutes les années</option>
                         {YEARS.map((y) => (
@@ -253,7 +253,6 @@ export function ExamListPage() {
                         value={sessionFilter || ''}
                         onChange={(e) => setFilter('session', e.target.value)}
                         className="input-field"
-                        style={{ width: 'auto', minWidth: 180 }}
                     >
                         <option value="">Toutes les sessions</option>
                         <option value="PRINCIPALE">Principale</option>
@@ -264,7 +263,6 @@ export function ExamListPage() {
                         value={sectionFilter || ''}
                         onChange={(e) => setFilter('section', e.target.value)}
                         className="input-field"
-                        style={{ width: 'auto', minWidth: 200 }}
                     >
                         <option value="">Toutes les sections</option>
                         {Object.entries(SECTION_LABELS).map(([code, label]) => (
@@ -278,7 +276,7 @@ export function ExamListPage() {
                             className="btn btn-ghost"
                             style={{ fontSize: '0.85rem' }}
                         >
-                            ✕ Réinitialiser
+                            Réinitialiser
                         </button>
                     )}
                 </div>
@@ -294,7 +292,7 @@ export function ExamListPage() {
                         textAlign: 'center',
                         padding: '4rem 2rem',
                     }}>
-                        <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>🔍</div>
+                        <Icon name="book" size={28} />
                         <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '0.5rem' }}>
                             Aucun examen trouvé
                         </h3>
@@ -303,32 +301,26 @@ export function ExamListPage() {
                         </p>
                     </div>
                 ) : (
-                    <div style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-                        gap: '1.25rem',
-                    }}>
-                        {exams.map((exam, idx) => (
+                    <div className="catalog-grid">
+                        {exams.map((exam) => (
                             <Link
                                 key={exam.id}
                                 to={`/exams/${exam.id}`}
                                 style={{ textDecoration: 'none' }}
                             >
                                 <div
-                                    className="glass-card"
+                                    className="glass-card catalog-card"
                                     style={{
                                         padding: '1.5rem',
                                         cursor: 'pointer',
-                                        animation: `slide-up ${0.3 + idx * 0.05}s ease-out`,
                                     }}
                                 >
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
                                         <span style={{
                                             fontSize: '1.75rem',
-                                            fontWeight: 900,
-                                            background: 'linear-gradient(135deg, var(--primary-600), var(--primary-800))',
-                                            WebkitBackgroundClip: 'text',
-                                            WebkitTextFillColor: 'transparent',
+                                            fontWeight: 700,
+                                            color: 'var(--text-primary)',
+                                            fontFamily: 'var(--font-mono)',
                                         }}>
                                             BAC {exam.year}
                                         </span>

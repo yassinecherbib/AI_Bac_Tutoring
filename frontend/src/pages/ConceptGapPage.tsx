@@ -3,93 +3,30 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { fetchConceptGaps, ConceptGap } from '../api/analytics';
 import { useAuthStore } from '../store/authStore';
+import { Icon, type IconName } from '../components/ui/Icon';
 
 type CategoryFilter = 'all' | 'missing' | 'prerequisite';
 
 function SkeletonBar() {
-    return (
-        <div style={{
-            height: 48,
-            borderRadius: 'var(--radius-md)',
-            background: 'linear-gradient(90deg, var(--gray-100) 25%, var(--gray-200) 50%, var(--gray-100) 75%)',
-            backgroundSize: '200% 100%',
-            animation: 'shimmer 1.5s infinite',
-            marginBottom: '0.75rem',
-        }} />
-    );
+    return <div className="concept-skeleton" />;
 }
 
 function ConceptBar({ gap, maxCount }: { gap: ConceptGap; maxCount: number }) {
     const isMissing = gap.category === 'missing';
     const percentage = maxCount > 0 ? (gap.count / maxCount) * 100 : 0;
 
-    const barColor = isMissing
-        ? 'linear-gradient(90deg, #ef4444, #f87171)'
-        : 'linear-gradient(90deg, #f59e0b, #fbbf24)';
-
-    const badgeBg = isMissing ? '#fef2f2' : '#fffbeb';
-    const badgeColor = isMissing ? '#dc2626' : '#d97706';
     const badgeText = isMissing ? 'Manquant' : 'Prérequis';
 
     return (
-        <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '1rem',
-            padding: '0.75rem 1rem',
-            borderRadius: 'var(--radius-md)',
-            background: 'var(--gray-50)',
-            border: '1px solid var(--gray-100)',
-            transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-        }}
-            onMouseEnter={e => {
-                (e.currentTarget as HTMLDivElement).style.transform = 'translateX(4px)';
-                (e.currentTarget as HTMLDivElement).style.boxShadow = 'var(--shadow-md)';
-            }}
-            onMouseLeave={e => {
-                (e.currentTarget as HTMLDivElement).style.transform = '';
-                (e.currentTarget as HTMLDivElement).style.boxShadow = '';
-            }}
-        >
-            {/* Concept name + category badge */}
-            <div style={{ flex: '0 0 220px', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--gray-800)' }}>
-                    {gap.concept}
-                </span>
-                <span style={{
-                    fontSize: '0.7rem',
-                    fontWeight: 700,
-                    padding: '0.15rem 0.5rem',
-                    borderRadius: 9999,
-                    background: badgeBg,
-                    color: badgeColor,
-                    letterSpacing: '0.03em',
-                }}>
-                    {badgeText}
-                </span>
+        <div className="concept-row">
+            <div className="concept-label">
+                <span>{gap.concept}</span>
+                <span className={`badge ${isMissing ? 'badge-red' : 'badge-orange'}`}>{badgeText}</span>
             </div>
-
-            {/* Progress bar */}
-            <div style={{ flex: 1, height: 10, background: 'var(--gray-200)', borderRadius: 9999, overflow: 'hidden' }}>
-                <div style={{
-                    width: `${percentage}%`,
-                    height: '100%',
-                    background: barColor,
-                    borderRadius: 9999,
-                    transition: 'width 0.6s cubic-bezier(0.4,0,0.2,1)',
-                }} />
+            <div className="chart-bar-track" aria-hidden="true">
+                <div className={`chart-bar-fill ${isMissing ? 'is-missing' : 'is-prerequisite'}`} style={{ width: `${percentage}%` }} />
             </div>
-
-            {/* Count badge */}
-            <div style={{
-                flex: '0 0 40px',
-                textAlign: 'right',
-                fontSize: '0.875rem',
-                fontWeight: 700,
-                color: isMissing ? '#dc2626' : '#d97706',
-            }}>
-                ×{gap.count}
-            </div>
+            <span className="concept-count">×{gap.count}</span>
         </div>
     );
 }
@@ -118,7 +55,7 @@ export function ConceptGapPage() {
         return (
             <div className="page-wrapper">
                 <div className="container" style={{ textAlign: 'center', padding: '4rem 0' }}>
-                    <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>🔒</div>
+                    <Icon name="shield" size={28} />
                     <h2 style={{ marginBottom: '0.5rem' }}>Connexion requise</h2>
                     <p style={{ color: 'var(--gray-500)', marginBottom: '1.5rem' }}>
                         Connecte-toi pour voir l'analyse de tes lacunes conceptuelles.
@@ -134,21 +71,18 @@ export function ConceptGapPage() {
             <div className="container" style={{ maxWidth: 860, padding: '2rem 1rem' }}>
 
                 {/* Page Header */}
-                <div style={{ marginBottom: '2rem', animation: 'slide-up 0.5s ease-out' }}>
+                <div style={{ marginBottom: '2rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
-                        <span style={{ fontSize: '2rem' }}>🧩</span>
                         <h1 style={{
                             fontSize: 'clamp(1.5rem, 4vw, 2.25rem)',
-                            fontWeight: 900,
-                            background: 'linear-gradient(135deg, var(--primary-700), #7c3aed)',
-                            WebkitBackgroundClip: 'text',
-                            WebkitTextFillColor: 'transparent',
+                            fontWeight: 700,
+                            color: 'var(--text-primary)',
                             margin: 0,
                         }}>
                             Analyse des lacunes
                         </h1>
                     </div>
-                    <p style={{ color: 'var(--gray-500)', fontSize: '0.95rem', margin: 0, paddingLeft: '2.75rem' }}>
+                    <p style={{ color: 'var(--gray-500)', fontSize: '0.95rem', margin: 0 }}>
                         Concepts identifiés comme manquants ou à renforcer dans tes corrections IA.
                     </p>
                 </div>
@@ -161,29 +95,17 @@ export function ConceptGapPage() {
                     marginBottom: '2rem',
                 }}>
                     {[
-                        { label: 'Soumissions', value: isLoading ? '—' : data?.total_submissions ?? 0, icon: '📝', color: 'var(--primary-100)' },
-                        { label: 'Corrections IA', value: isLoading ? '—' : data?.total_corrections ?? 0, icon: '🤖', color: 'var(--success-100)' },
-                        { label: 'Lacunes manquantes', value: isLoading ? '—' : missingCount, icon: '🔴', color: '#fef2f2' },
-                        { label: 'Prérequis faibles', value: isLoading ? '—' : prereqCount, icon: '🟡', color: '#fffbeb' },
+                        { label: 'Soumissions', value: isLoading ? '—' : data?.total_submissions ?? 0, icon: 'book' as IconName },
+                        { label: 'Corrections IA', value: isLoading ? '—' : data?.total_corrections ?? 0, icon: 'check' as IconName },
+                        { label: 'Lacunes manquantes', value: isLoading ? '—' : missingCount, icon: 'alert' as IconName },
+                        { label: 'Prérequis faibles', value: isLoading ? '—' : prereqCount, icon: 'chart' as IconName },
                     ].map(card => (
-                        <div key={card.label} className="glass-card" style={{ padding: '1.25rem', textAlign: 'center' }}>
-                            <div style={{
-                                width: 44,
-                                height: 44,
-                                borderRadius: 'var(--radius-lg)',
-                                background: card.color,
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: '1.25rem',
-                                margin: '0 auto 0.75rem',
-                            }}>
-                                {card.icon}
-                            </div>
-                            <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--gray-800)' }}>
+                        <div key={card.label} className="glass-card concept-stat">
+                            <Icon name={card.icon} size={20} />
+                            <div className="concept-stat-value">
                                 {card.value}
                             </div>
-                            <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)', marginTop: '0.25rem' }}>
+                            <div className="concept-stat-label">
                                 {card.label}
                             </div>
                         </div>
@@ -191,18 +113,18 @@ export function ConceptGapPage() {
                 </div>
 
                 {/* Filter Tabs */}
-                <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem' }}>
+                <div className="concept-filters">
                     {([
                         { key: 'all', label: 'Tous' },
-                        { key: 'missing', label: '🔴 Manquants' },
-                        { key: 'prerequisite', label: '🟡 Prérequis' },
+                        { key: 'missing', label: 'Manquants' },
+                        { key: 'prerequisite', label: 'Prérequis' },
                     ] as { key: CategoryFilter; label: string }[]).map(tab => (
                         <button
                             key={tab.key}
                             onClick={() => setFilter(tab.key)}
                             style={{
                                 padding: '0.5rem 1.1rem',
-                                borderRadius: 9999,
+                                borderRadius: 'var(--radius-md)',
                                 border: filter === tab.key
                                     ? '2px solid var(--primary-500)'
                                     : '2px solid var(--gray-200)',
@@ -232,7 +154,7 @@ export function ConceptGapPage() {
                     {/* Error */}
                     {isError && (
                         <div style={{ textAlign: 'center', padding: '3rem 0', color: 'var(--error-600)' }}>
-                            <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>⚠️</div>
+                            <Icon name="alert" size={24} />
                             <p>Impossible de charger les données. Réessaie plus tard.</p>
                         </div>
                     )}
@@ -240,9 +162,7 @@ export function ConceptGapPage() {
                     {/* Empty state */}
                     {!isLoading && !isError && filteredGaps.length === 0 && (
                         <div style={{ textAlign: 'center', padding: '3rem 0' }}>
-                            <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>
-                                {data?.total_submissions === 0 ? '📭' : '✅'}
-                            </div>
+                            <Icon name={data?.total_submissions === 0 ? 'book' : 'check'} size={28} />
                             <h3 style={{ fontSize: '1.125rem', fontWeight: 700, marginBottom: '0.5rem', color: 'var(--gray-700)' }}>
                                 {data?.total_submissions === 0
                                     ? 'Aucune soumission encore'
@@ -251,11 +171,11 @@ export function ConceptGapPage() {
                             <p style={{ color: 'var(--gray-500)', fontSize: '0.875rem', marginBottom: '1.5rem' }}>
                                 {data?.total_submissions === 0
                                     ? 'Soumets tes premières réponses pour que l\'IA identifie tes lacunes.'
-                                    : 'Continue comme ça ! 💪'}
+                                    : 'Continue comme ça !'}
                             </p>
                             {data?.total_submissions === 0 && (
                                 <Link to="/exams" className="btn btn-primary" style={{ textDecoration: 'none' }}>
-                                    📚 Voir les examens
+                                    Voir les examens
                                 </Link>
                             )}
                         </div>
@@ -296,11 +216,11 @@ export function ConceptGapPage() {
                         color: 'var(--gray-500)',
                     }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                            <div style={{ width: 12, height: 12, borderRadius: '50%', background: '#ef4444' }} />
+                            <div style={{ width: 12, height: 12, borderRadius: 2, background: 'var(--error-fill)' }} />
                             Concept non maîtrisé
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                            <div style={{ width: 12, height: 12, borderRadius: '50%', background: '#f59e0b' }} />
+                            <div style={{ width: 12, height: 12, borderRadius: 2, background: 'var(--warning-500)' }} />
                             Prérequis à renforcer
                         </div>
                     </div>

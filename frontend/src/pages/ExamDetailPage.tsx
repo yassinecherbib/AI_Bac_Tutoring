@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { examsApi } from '../api/exams';
 import type { Exam, Exercise } from '../types';
+import { Icon } from '../components/ui/Icon';
 
 export function ExamDetailPage() {
     const { examId } = useParams<{ examId: string }>();
@@ -56,7 +57,7 @@ export function ExamDetailPage() {
                 <div className="glass-card" style={{ padding: '2rem', marginBottom: '2rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
                         <div>
-                            <h1 style={{ fontSize: '1.75rem', fontWeight: 800 }}>
+                            <h1 style={{ fontSize: '1.75rem', fontWeight: 700 }}>
                                 BAC {exam.year} <span style={{ color: 'var(--gray-400)', fontWeight: 400 }}>|</span> {exam.section}
                             </h1>
                             <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
@@ -86,12 +87,12 @@ export function ExamDetailPage() {
 
                 {exercises.length === 0 ? (
                     <div className="glass-card" style={{ padding: '3rem', textAlign: 'center' }}>
-                        <div style={{ fontSize: '2.5rem', marginBottom: '0.75rem' }}>📝</div>
+                        <Icon name="book" size={28} />
                         <p style={{ color: 'var(--gray-500)' }}>Aucun exercice ajouté pour cet examen.</p>
                     </div>
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                        {exercises.map((ex, idx) => (
+                        {exercises.map((ex) => (
                             <Link
                                 key={ex.id}
                                 to={`/exercises/${ex.id}`}
@@ -105,7 +106,6 @@ export function ExamDetailPage() {
                                         alignItems: 'center',
                                         justifyContent: 'space-between',
                                         cursor: 'pointer',
-                                        animation: `slide-up ${0.2 + idx * 0.06}s ease-out`,
                                     }}
                                 >
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
@@ -113,12 +113,13 @@ export function ExamDetailPage() {
                                             width: 42,
                                             height: 42,
                                             borderRadius: 'var(--radius-lg)',
-                                            background: 'linear-gradient(135deg, var(--primary-100), var(--primary-200))',
+                                            background: 'var(--primary-100)',
+                                            fontFamily: 'var(--font-mono)',
                                             display: 'flex',
                                             alignItems: 'center',
                                             justifyContent: 'center',
                                             fontSize: '1rem',
-                                            fontWeight: 800,
+                                            fontWeight: 700,
                                             color: 'var(--primary-700)',
                                         }}>
                                             {ex.exercise_number}

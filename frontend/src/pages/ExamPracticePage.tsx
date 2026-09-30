@@ -347,7 +347,7 @@ export function ExamPracticePage() {
                     </div>
 
                     <div className="glass-card" style={{ padding: '2rem', marginBottom: '2rem' }}>
-                        <h1 style={{ fontSize: '1.75rem', fontWeight: 800, marginBottom: '0.5rem' }}>🎓 {meta.title}</h1>
+                        <h1 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '0.5rem' }}>{meta.title}</h1>
                         <p style={{ color: 'var(--gray-500)', fontSize: '0.9rem', marginBottom: '0.25rem' }}>{meta.subtitle}</p>
                         <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
                             <span className="badge badge-blue">Durée : {meta.duration}</span>
@@ -356,21 +356,22 @@ export function ExamPracticePage() {
                         </div>
                     </div>
 
-                    <h2 style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: '1rem' }}>📝 Choisis les questions à pratiquer</h2>
+                    <h2 style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: '1rem' }}>Choisis les questions à pratiquer</h2>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '2rem' }}>
-                        {questions.map((q, idx) => {
+                        {questions.map((q) => {
                             const isSelected = selectedQuestions.has(q.id);
                             return (
-                                <div
+                                <button
                                     key={q.id}
+                                    type="button"
                                     onClick={() => toggleQuestion(q.id)}
+                                    aria-pressed={isSelected}
                                     className="glass-card"
                                     style={{
                                         padding: '1rem 1.25rem', display: 'flex', alignItems: 'center', gap: '1rem',
-                                        cursor: 'pointer',
+                                        cursor: 'pointer', width: '100%', textAlign: 'left',
                                         borderLeft: `4px solid ${isSelected ? 'var(--primary-500)' : 'var(--gray-200)'}`,
-                                        opacity: isSelected ? 1 : 0.6, transition: 'all 0.2s ease',
-                                        animation: `slide-up ${0.15 + idx * 0.04}s ease-out`,
+                                        background: isSelected ? 'var(--primary-50)' : 'var(--bg-card)',
                                     }}
                                 >
                                     <div style={{
@@ -378,7 +379,7 @@ export function ExamPracticePage() {
                                         border: `2px solid ${isSelected ? 'var(--primary-500)' : 'var(--gray-300)'}`,
                                         background: isSelected ? 'var(--primary-500)' : 'transparent',
                                         display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                        fontSize: '0.75rem', color: 'white', fontWeight: 800,
+                                        fontSize: '0.75rem', color: 'var(--on-primary)', fontWeight: 700,
                                     }}>
                                         {isSelected && '✓'}
                                     </div>
@@ -388,19 +389,19 @@ export function ExamPracticePage() {
                                         </div>
                                         <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.35rem', flexWrap: 'wrap' }}>
                                             <span className="badge badge-gray" style={{ fontSize: '0.7rem' }}>
-                                                {q.type === 'vrai_faux' ? '✅ Vrai/Faux' : q.type === 'fill_table' ? '📊 Compléter' : q.type === 'code' ? '💻 Code' : '✍️ Texte'}
+                                                {q.type === 'vrai_faux' ? 'Vrai/Faux' : q.type === 'fill_table' ? 'Compléter' : q.type === 'code' ? 'Code' : 'Texte'}
                                             </span>
                                             {q.points && <span className="badge badge-yellow" style={{ fontSize: '0.7rem' }}>{q.points} pt{q.points > 1 ? 's' : ''}</span>}
                                         </div>
                                     </div>
-                                </div>
+                                </button>
                             );
                         })}
                     </div>
 
                     <div style={{ textAlign: 'center', marginBottom: '3rem' }}>
                         <button onClick={startPractice} className="btn btn-primary" style={{ minWidth: 220, fontSize: '1rem', padding: '0.75rem 2rem' }}>
-                            🚀 Commencer ({selectedQuestions.size} question{selectedQuestions.size > 1 ? 's' : ''})
+                            Commencer ({selectedQuestions.size} question{selectedQuestions.size > 1 ? 's' : ''})
                         </button>
                     </div>
                 </div>
@@ -423,15 +424,15 @@ export function ExamPracticePage() {
     const optionBorderColor = (optId: string): string => {
         if (!isSubmitted || !checkResult) return 'var(--gray-200)';
         const r = checkResult.perOption[optId];
-        if (r === true) return '#22c55e';
-        if (r === false) return '#ef4444';
+        if (r === true) return 'var(--success-fill)';
+        if (r === false) return 'var(--error-fill)';
         return 'var(--gray-200)';
     };
     const optionBg = (optId: string): string => {
         if (!isSubmitted || !checkResult) return 'var(--gray-50)';
         const r = checkResult.perOption[optId];
-        if (r === true) return '#f0fdf4';
-        if (r === false) return '#fef2f2';
+        if (r === true) return 'var(--success-50)';
+        if (r === false) return 'var(--error-50)';
         return 'var(--gray-50)';
     };
 
@@ -444,9 +445,9 @@ export function ExamPracticePage() {
             if (value === correctValue) {
                 // This is the correct button — always highlight it green after submit
                 return {
-                    border: '2px solid #16a34a',
-                    background: '#22c55e',
-                    color: 'white',
+                    border: '2px solid var(--success-fill)',
+                    background: 'var(--success-fill)',
+                    color: 'var(--on-status)',
                     fontWeight: 700 as const,
                     fontSize: '0.85rem',
                     cursor: 'default' as const,
@@ -458,9 +459,9 @@ export function ExamPracticePage() {
             if (selected && !isCorrect) {
                 // Student picked this (wrong)
                 return {
-                    border: '2px solid #dc2626',
-                    background: '#ef4444',
-                    color: 'white',
+                    border: '2px solid var(--error-fill)',
+                    background: 'var(--error-fill)',
+                    color: 'var(--on-status)',
                     fontWeight: 700 as const,
                     fontSize: '0.85rem',
                     cursor: 'default' as const,
@@ -471,7 +472,7 @@ export function ExamPracticePage() {
             }
             return {
                 border: '2px solid var(--gray-200)',
-                background: 'white',
+                background: 'var(--bg-input)',
                 color: 'var(--gray-400)',
                 fontWeight: 700 as const,
                 fontSize: '0.85rem',
@@ -486,8 +487,8 @@ export function ExamPracticePage() {
             padding: '0.5rem 1.25rem',
             borderRadius: 'var(--radius-md)',
             border: `2px solid ${selected ? 'var(--primary-500)' : 'var(--gray-300)'}`,
-            background: selected ? 'var(--primary-500)' : 'white',
-            color: selected ? 'white' : 'var(--gray-600)',
+            background: selected ? 'var(--primary-500)' : 'var(--bg-input)',
+            color: selected ? 'var(--on-primary)' : 'var(--gray-600)',
             fontWeight: 700 as const,
             fontSize: '0.85rem',
             cursor: 'pointer' as const,
@@ -497,7 +498,7 @@ export function ExamPracticePage() {
 
     return (
         <div className="page-wrapper">
-            <div className="container" style={{ maxWidth: 900 }}>
+            <div className="container" style={{ maxWidth: 800 }}>
 
                 {/* Breadcrumb + counter */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
@@ -519,7 +520,7 @@ export function ExamPracticePage() {
                     <div style={{
                         height: '100%',
                         width: `${((currentIdx + 1) / activeQuestions.length) * 100}%`,
-                        background: 'linear-gradient(90deg, var(--primary-400), var(--primary-600))',
+                        background: 'var(--primary-600)',
                         borderRadius: 999, transition: 'width 0.3s ease',
                     }} />
                 </div>
@@ -527,7 +528,7 @@ export function ExamPracticePage() {
                 {/* Exercise label */}
                 <div className="glass-card" style={{ padding: '1.5rem 2rem', marginBottom: '1rem' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                        <h1 style={{ fontSize: '1.35rem', fontWeight: 800 }}>{currentQ.exerciseLabel}</h1>
+                        <h1 style={{ fontSize: '1.35rem', fontWeight: 700 }}>{currentQ.exerciseLabel}</h1>
                         <div style={{ display: 'flex', gap: '0.5rem' }}>
                             <span className="badge badge-indigo">{currentQ.questionLabel}</span>
                             {currentQ.points && <span className="badge badge-yellow">{currentQ.points} pts</span>}
@@ -539,9 +540,9 @@ export function ExamPracticePage() {
                 {currentQ.codeBlock && (
                     <div className="glass-card" style={{ padding: '1.25rem 1.5rem', marginBottom: '1rem' }}>
                         <pre style={{
-                            background: 'var(--gray-900)', color: '#e2e8f0', padding: '1rem 1.25rem',
+                            background: 'var(--code-bg)', color: 'var(--code-text)', padding: '1rem 1.25rem',
                             borderRadius: 'var(--radius-md)', fontSize: '0.85rem',
-                            lineHeight: 1.7, overflowX: 'auto', fontFamily: "'Fira Code', 'Cascadia Code', monospace",
+                            lineHeight: 1.7, overflowX: 'auto', fontFamily: 'var(--font-mono)',
                             margin: 0,
                         }}>
                             {currentQ.codeBlock}
@@ -552,7 +553,7 @@ export function ExamPracticePage() {
                 {/* Question text */}
                 <div className="glass-card" style={{ padding: '1.5rem 2rem', marginBottom: '1.5rem' }}>
                     <h2 style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--gray-500)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem' }}>
-                        📋 Énoncé
+                        Énoncé
                     </h2>
                     <div style={{ fontSize: '0.95rem', lineHeight: 1.8, color: 'var(--gray-800)', whiteSpace: 'pre-wrap' }}>
                         {currentQ.questionText}
@@ -562,7 +563,7 @@ export function ExamPracticePage() {
                 {/* ─── Interactive answer area ─── */}
                 <div className="glass-card" style={{ padding: '1.5rem 2rem', marginBottom: '1.5rem' }}>
                     <h2 style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--gray-500)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '1rem' }}>
-                        ✍️ Ta Réponse
+                        Ta Réponse
                     </h2>
 
                     {/* ── Vrai / Faux ── */}
@@ -580,9 +581,9 @@ export function ExamPracticePage() {
                                             <span style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--gray-800)' }}>{opt.label}</span>
                                             {opt.contentHtml && (
                                                 <pre style={{
-                                                    marginTop: '0.5rem', background: 'var(--gray-900)', color: '#e2e8f0',
+                                                    marginTop: '0.5rem', background: 'var(--code-bg)', color: 'var(--code-text)',
                                                     padding: '0.75rem 1rem', borderRadius: 'var(--radius-sm)', fontSize: '0.8rem',
-                                                    lineHeight: 1.6, fontFamily: "'Fira Code', monospace", overflowX: 'auto',
+                                                    lineHeight: 1.6, fontFamily: 'var(--font-mono)', overflowX: 'auto',
                                                 }}>
                                                     {opt.contentHtml}
                                                 </pre>
@@ -614,7 +615,7 @@ export function ExamPracticePage() {
                             {currentQ.options.map((opt) => {
                                 const val = fillA[opt.id] || '';
                                 const borderColor = isSubmitted && checkResult
-                                    ? checkResult.perOption[opt.id] === true ? '#22c55e' : checkResult.perOption[opt.id] === false ? '#ef4444' : 'var(--gray-200)'
+                                    ? checkResult.perOption[opt.id] === true ? 'var(--success-fill)' : checkResult.perOption[opt.id] === false ? 'var(--error-fill)' : 'var(--gray-200)'
                                     : 'var(--gray-200)';
                                 return (
                                     <div key={opt.id} style={{
@@ -637,7 +638,7 @@ export function ExamPracticePage() {
                                         />
                                         {/* Show correct value if wrong */}
                                         {isSubmitted && checkResult && checkResult.perOption[opt.id] === false && (
-                                            <span style={{ fontSize: '0.8rem', color: '#22c55e', fontWeight: 700 }}>
+                                            <span style={{ fontSize: '0.8rem', color: 'var(--success-fill)', fontWeight: 700 }}>
                                                 ✓ {currentQ.correctAnswers?.[opt.id]}
                                             </span>
                                         )}
@@ -657,7 +658,7 @@ export function ExamPracticePage() {
                             style={{
                                 minHeight: currentQ.type === 'code' ? 250 : 150,
                                 resize: 'vertical',
-                                fontFamily: currentQ.type === 'code' ? "'Fira Code', 'Cascadia Code', monospace" : 'inherit',
+                                fontFamily: currentQ.type === 'code' ? 'var(--font-mono)' : 'var(--font-body)',
                                 fontSize: '0.9rem', lineHeight: 1.7,
                             }}
                         />
@@ -677,7 +678,7 @@ export function ExamPracticePage() {
                                 }}
                                 className="btn btn-secondary"
                             >
-                                🔄 Réessayer
+                                Réessayer
                             </button>
                         )}
                         <button
@@ -690,16 +691,16 @@ export function ExamPracticePage() {
                                 <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                                     <span className="spinner" /> Amir réfléchit...
                                 </span>
-                            ) : isSubmitted ? '✅ Répondu' : '🚀 Soumettre à Amir'}
+                            ) : isSubmitted ? 'Répondu' : 'Soumettre à Amir'}
                         </button>
                     </div>
                 </div>
 
                 {/* ─── Amir Chat Response (Interactive) ─── */}
                 {qMessages.length > 0 && (
-                    <div className="glass-card" style={{ padding: '1.5rem 2rem', marginBottom: '1.5rem', animation: 'slide-up 0.4s ease-out' }}>
+                    <div className="glass-card" style={{ padding: '1.5rem 2rem', marginBottom: '1.5rem' }}>
                         <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                            🤖 Amir
+                            Amir
                         </h3>
 
                         {/* Message History */}
@@ -713,16 +714,15 @@ export function ExamPracticePage() {
                                             alignSelf: isAmir ? 'flex-start' : 'flex-end',
                                             maxWidth: '85%',
                                             padding: '1rem 1.25rem',
-                                            borderRadius: isAmir ? '0 1.5rem 1.5rem 1.5rem' : '1.5rem 1.5rem 0 1.5rem',
+                                            borderRadius: 'var(--radius-lg)',
                                             background: isAmir
-                                                ? (checkResult?.isFullyCorrect && qMessages.length === 1 ? '#f0fdf4' : 'var(--gray-100)')
+                                                ? (checkResult?.isFullyCorrect && qMessages.length === 1 ? 'var(--success-50)' : 'var(--gray-100)')
                                                 : 'var(--primary-600)',
                                             color: isAmir ? 'var(--gray-800)' : 'white',
-                                            borderLeft: isAmir ? `4px solid ${checkResult?.isFullyCorrect ? '#22c55e' : 'var(--primary-400)'}` : 'none',
+                                            borderLeft: isAmir ? `3px solid ${checkResult?.isFullyCorrect ? 'var(--success-fill)' : 'var(--primary-400)'}` : 'none',
                                             fontSize: '0.9rem',
                                             lineHeight: 1.6,
                                             whiteSpace: 'pre-wrap',
-                                            boxShadow: isAmir ? 'none' : '0 4px 12px rgba(37, 99, 235, 0.2)',
                                         }}
                                     >
                                         {msg.content}
@@ -748,10 +748,10 @@ export function ExamPracticePage() {
                                         justifyContent: 'space-between',
                                         gap: '1rem',
                                         padding: '0.85rem 1rem',
-                                        borderRadius: '0.85rem',
-                                        border: '1px solid #fecaca',
-                                        background: '#fef2f2',
-                                        color: '#991b1b',
+                                        borderRadius: 'var(--radius-md)',
+                                        border: '1px solid var(--error-500)',
+                                        background: 'var(--error-50)',
+                                        color: 'var(--error-600)',
                                         fontSize: '0.85rem',
                                     }}
                                 >
@@ -788,15 +788,16 @@ export function ExamPracticePage() {
                                 onKeyDown={(e) => e.key === 'Enter' && handleSendChat(currentQ.id)}
                                 placeholder="Pose une question à Amir..."
                                 className="input-field"
-                                style={{ borderRadius: '999px', padding: '0.6rem 1.25rem' }}
+                                style={{ padding: '0.6rem 1rem' }}
                             />
                             <button
                                 onClick={() => handleSendChat(currentQ.id)}
+                                aria-label="Envoyer le message"
                                 disabled={sendingChat[currentQ.id] || !(chatInput[currentQ.id] || '').trim()}
                                 className="btn btn-primary"
-                                style={{ borderRadius: '999px', padding: '0 1.5rem', minWidth: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                style={{ padding: '0 1rem', minWidth: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                             >
-                                <span style={{ fontSize: '1.2rem', transform: 'translateY(-1px)' }}>↗</span>
+                                <span aria-hidden="true">↗</span>
                             </button>
                         </div>
                     </div>
@@ -816,20 +817,23 @@ export function ExamPracticePage() {
                             const dotColor = i === currentIdx
                                 ? 'var(--primary-500)'
                                 : isDone
-                                    ? (cr?.isFullyCorrect ? '#22c55e' : '#ef4444')
+                                    ? (cr?.isFullyCorrect ? 'var(--success-fill)' : 'var(--error-fill)')
                                     : 'var(--gray-300)';
                             return (
                                 <button
                                     key={q.id}
                                     onClick={() => setCurrentIdx(i)}
-                                    title={q.questionLabel}
+                                    title={`${q.questionLabel}${isDone ? (cr?.isFullyCorrect ? ' — Correct' : ' — À revoir') : ''}`}
+                                    aria-label={`${q.questionLabel}${isDone ? (cr?.isFullyCorrect ? ' — Correct' : ' — À revoir') : ''}`}
+                                    aria-current={i === currentIdx ? 'step' : undefined}
                                     style={{
-                                        width: 10, height: 10, borderRadius: '50%', border: 'none',
-                                        cursor: 'pointer', transition: 'all 0.15s ease',
+                                        minWidth: 36, height: 36, padding: '0 0.35rem', borderRadius: 'var(--radius-md)',
+                                        border: i === currentIdx ? '2px solid var(--text-primary)' : '1px solid var(--border-card)',
+                                        cursor: 'pointer', fontFamily: 'var(--font-mono)', fontSize: '0.75rem', fontWeight: 600,
                                         background: dotColor,
-                                        transform: i === currentIdx ? 'scale(1.3)' : 'scale(1)',
+                                        color: i === currentIdx ? 'var(--on-primary)' : isDone ? 'var(--on-status)' : 'var(--text-primary)',
                                     }}
-                                />
+                                >{i + 1}{isDone ? (cr?.isFullyCorrect ? ' ✓' : ' !') : ''}</button>
                             );
                         })}
                     </div>

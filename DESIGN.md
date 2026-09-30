@@ -8,8 +8,10 @@ colors:
   paper: "#F4F2EB"
   clear: "#FEFEFC"
   tutor: "#28B8A8"
+  tutor-action: "#0B746B"
   tunisian: "#D94A4A"
   warning: "#C8892D"
+  border: "#D8DEDC"
   canvas-dark: "#0D1319"
   text-dark: "#F2F4EF"
 typography:
@@ -41,7 +43,7 @@ components:
   field:
     minHeight: "2.75rem"
   navigation:
-    desktopRailWidth: "15rem"
+    minHeight: "4rem"
 ---
 
 # TuniBAC Exam Console Design System
@@ -59,14 +61,14 @@ The interface should feel like a Tunisian BAC paper opened inside a disciplined 
 - **Locale and language policy:** French owns interface copy. Darija is a tutor-response mode, not a second UI locale.
 - **Usage scene:** Mobile-first revision with a presentation-quality desktop workspace. Sessions range from quick question checks to complete exam practice.
 - **Register:** Hybrid. `/` and authentication are brand-forward; exam, exercise, practice, analytics, and admin routes are task-forward product surfaces.
-- **Memorable signature:** The six-step Amir reasoning trace maps directly to the structured correction contract.
+- **Memorable signature:** A small Tunisian-red cursor beside the TuniBAC wordmark, with paper-like rules around real BAC exam metadata.
 - **Restraint:** Forms, navigation, filters, tables, and long reading surfaces stay quiet and familiar.
 - **Anti-references:** Purple AI gradients, glassmorphism, emoji controls, hacker-green terminals, floating card grids, decorative metrics, and perpetual hover motion.
 - **Token ownership/runtime mapping:** Model B. `frontend/src/index.css` owns runtime variables. This document mirrors exact durable values; shared components consume semantic variables only.
 
 ## Colors
 
-Carbon and console define the workstation shell. Paper and clear surfaces keep exam content readable. Tutor teal is reserved for safe primary actions, focus, progress, and Amir. Tunisian red is a small brand cursor and the destructive semantic color; it never becomes a page-wide wash. Warning amber remains distinct from danger. Dark mode remaps semantic surfaces without changing their hierarchy.
+Carbon and console define the dark workstation shell. Paper and clear surfaces keep exam content readable. Tutor teal (`#28B8A8`) marks focus and small accents; darker teal (`#0B746B`) is used for readable links and filled primary buttons. Quiet borders use `#D8DEDC`. Tunisian red is a small brand cursor and the destructive semantic color; it never becomes a page-wide wash. Warning amber remains distinct from danger. Dark mode remaps semantic surfaces without changing their hierarchy.
 
 ## Typography
 
@@ -74,7 +76,7 @@ Archivo carries short marketing and page headings. Source Sans 3 carries French 
 
 ## Layout
 
-Marketing content is bounded at 1280px; the study shell at 1440px; reading content at roughly 720px. The spacing rhythm is 4/8/12/16/24/32/48/64/96px. Below 640px content stacks and actions span available width. From 1024px study routes use a 240px navigation rail. Active practice uses a dedicated focus layout. No shared shell uses fixed viewport height or hides document overflow.
+The shared container is bounded at 1200px; long reading content stays near 720px. The spacing rhythm is 4/8/12/16/24/32/48px. The existing top navigation wraps at narrow widths while retaining every action. Below 768px content stacks. Practice keeps the same navigation and question flow as other study routes. No shared shell hides document overflow.
 
 ## Elevation & Depth
 
@@ -96,7 +98,7 @@ Buttons combine emphasis (`solid`, `outline`, `ghost`) with intent (`brand`, `ne
 
 ### Navigation and data display
 
-Public pages use a compact top header. Study routes use a desktop rail and mobile bottom navigation; active practice enters focus mode. Breadcrumbs represent hierarchy. Lists remain semantic and wrap essential content rather than truncating it.
+All routes use the same compact top navigation. It wraps on narrow screens and retains existing links and actions. Breadcrumbs represent hierarchy. Lists remain semantic and wrap essential content rather than truncating it.
 
 ### Forms and overlays
 
@@ -108,7 +110,7 @@ Icons are central inline SVG symbols with 16/20/24px sizes. Emoji are not produc
 
 ### Motion
 
-Routine feedback uses 140–220ms opacity/color transitions. The reasoning trace is the only orchestrated sequential reveal. Reduced motion removes transforms and sequencing, leaving immediate content or opacity-only changes under 100ms.
+Routine feedback uses 140–220ms color or opacity transitions. Cards do not move on hover or load. Reduced motion removes transitions and leaves content immediately available.
 
 ### Content and data visualization
 

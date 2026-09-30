@@ -19,14 +19,6 @@ const client = axios.create({
 
 // JWT interceptor — attach token to every request
 client.interceptors.request.use((config) => {
-    // 🔗 URL Normalization: Enforce trailing slashes to avoid 307 Redirects (CORS killers)
-    if (config.url && !config.url.endsWith('/') && !config.url.includes('?')) {
-        config.url += '/';
-    } else if (config.url && config.url.includes('?') && !config.url.split('?')[0].endsWith('/')) {
-        const [path, query] = config.url.split('?');
-        config.url = `${path}/?${query}`;
-    }
-
     // [STAMP 1] Request Trigger
     (config as InstrumentedRequestConfig)._startTime = performance.now();
     console.log(`%c[STAMP 1] Request Triggered: ${config.method?.toUpperCase()} ${config.url} at ${Date.now() / 1000}`, 'color: #3b82f6; font-weight: bold');

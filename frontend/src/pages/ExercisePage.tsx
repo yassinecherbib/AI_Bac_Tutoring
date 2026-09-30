@@ -7,6 +7,7 @@ import { useExerciseStore } from '../store/exerciseStore';
 import { useAuthStore } from '../store/authStore';
 import type { Exercise, AiCorrection, ChatMessage } from '../types';
 import { readApiError } from '../api/errors';
+import { Icon } from '../components/ui/Icon';
 
 /** Combine the 6 correction steps into one Amir response */
 function combineCorrectionToChat(c: AiCorrection): string {
@@ -126,7 +127,7 @@ export function ExercisePage() {
 
     return (
         <div className="page-wrapper">
-            <div className="container" style={{ maxWidth: 900 }}>
+            <div className="container" style={{ maxWidth: 800 }}>
                 {/* Breadcrumb */}
                 <div style={{ marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem' }}>
                     <Link to="/exams" style={{ color: 'var(--primary-600)', textDecoration: 'none' }}>Examens</Link>
@@ -147,7 +148,7 @@ export function ExercisePage() {
                 {/* Exercise Header */}
                 <div className="glass-card" style={{ padding: '1.5rem 2rem', marginBottom: '1.5rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
-                        <h1 style={{ fontSize: '1.5rem', fontWeight: 800 }}>
+                        <h1 style={{ fontSize: '1.5rem', fontWeight: 700 }}>
                             {exercise.title || `Exercice ${exercise.exercise_number}`}
                         </h1>
                         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -175,10 +176,10 @@ export function ExercisePage() {
                 </div>
 
                 {/* Answer Panel — always visible so students can retry */}
-                <div className="glass-card" style={{ padding: '2rem', marginBottom: '1.5rem', animation: 'slide-up 0.3s ease-out' }}>
+                <div className="glass-card" style={{ padding: '2rem', marginBottom: '1.5rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
                         <h2 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--gray-600)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                            ✍️ Ta Réponse
+                            Ta Réponse
                         </h2>
                         {/* Lang Toggle */}
                         <div style={{ display: 'flex', gap: '0.25rem', background: 'var(--gray-100)', borderRadius: 'var(--radius-md)', padding: '0.25rem' }}>
@@ -191,14 +192,13 @@ export function ExercisePage() {
                                         fontSize: '0.8rem',
                                         fontWeight: 600,
                                         borderRadius: 'var(--radius-sm)',
-                                        border: 'none',
                                         cursor: 'pointer',
-                                        background: lang === l ? 'white' : 'transparent',
+                                        background: lang === l ? 'var(--bg-card)' : 'transparent',
                                         color: lang === l ? 'var(--primary-700)' : 'var(--gray-500)',
-                                        boxShadow: lang === l ? 'var(--shadow-sm)' : 'none',
+                                        border: lang === l ? '1px solid var(--border-card)' : '1px solid transparent',
                                     }}
                                 >
-                                    {l === 'FR' ? '🇫🇷 Français' : '🇹🇳 Darija β'}
+                                    {l === 'FR' ? 'Français' : 'Darija β'}
                                 </button>
                             ))}
                         </div>
@@ -212,7 +212,7 @@ export function ExercisePage() {
                         style={{
                             minHeight: 200,
                             resize: 'vertical',
-                            fontFamily: "'Fira Code', 'Cascadia Code', monospace",
+                            fontFamily: 'var(--font-body)',
                             fontSize: '0.9rem',
                             lineHeight: 1.7,
                         }}
@@ -244,7 +244,7 @@ export function ExercisePage() {
                             ) : correction ? (
                                 '🔄 Réessayer'
                             ) : (
-                                '🚀 Soumettre ma réponse'
+                                'Soumettre ma réponse'
                             )}
                         </button>
                     </div>
@@ -253,17 +253,16 @@ export function ExercisePage() {
 
                 {/* Correction Panel — Direct Amir Chat */}
                 {correction && (
-                    <div style={{ animation: 'slide-up 0.5s ease-out' }}>
+                    <div>
                         {/* Score */}
                         {correction.score_estimate != null && (
                             <div className="glass-card" style={{ padding: '1.25rem 2rem', marginBottom: '1rem', textAlign: 'center' }}>
                                 <span style={{ fontSize: '0.85rem', color: 'var(--gray-500)' }}>Score estimé</span>
                                 <div style={{
                                     fontSize: '2.5rem',
-                                    fontWeight: 900,
-                                    background: `linear-gradient(135deg, ${correction.score_estimate >= exercise.max_points * 0.5 ? '#22c55e' : '#ef4444'}, ${correction.score_estimate >= exercise.max_points * 0.5 ? '#16a34a' : '#dc2626'})`,
-                                    WebkitBackgroundClip: 'text',
-                                    WebkitTextFillColor: 'transparent',
+                                    fontWeight: 700,
+                                    color: correction.score_estimate >= exercise.max_points * 0.5 ? 'var(--success-600)' : 'var(--error-600)',
+                                    fontFamily: 'var(--font-mono)',
                                 }}>
                                     {correction.score_estimate} / {exercise.max_points}
                                 </div>
@@ -273,7 +272,7 @@ export function ExercisePage() {
                         {/* Amir's Direct Response (replaces 6-step bars) */}
                         <div className="glass-card" style={{ padding: '1.5rem 2rem', marginBottom: '1.5rem' }}>
                             <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                🤖 Réponse d'Amir
+                                <Icon name="message" size={19} /> Réponse d'Amir
                             </h3>
                             <div style={{
                                 padding: '1.25rem 1.5rem',
@@ -291,7 +290,7 @@ export function ExercisePage() {
                         {/* Follow-Up Chat */}
                         <div className="glass-card" style={{ padding: '1.5rem 2rem' }}>
                             <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '1rem' }}>
-                                💬 Questions sur la correction
+                                <Icon name="message" size={19} /> Questions sur la correction
                             </h3>
 
                             {/* Chat Messages */}
@@ -309,10 +308,8 @@ export function ExercisePage() {
                                                 maxWidth: '80%',
                                                 padding: '0.75rem 1rem',
                                                 borderRadius: 'var(--radius-lg)',
-                                                background: msg.role === 'USER'
-                                                    ? 'linear-gradient(135deg, var(--primary-500), var(--primary-600))'
-                                                    : 'var(--gray-100)',
-                                                color: msg.role === 'USER' ? 'white' : 'var(--gray-800)',
+                                                background: msg.role === 'USER' ? 'var(--primary-600)' : 'var(--gray-100)',
+                                                color: msg.role === 'USER' ? 'var(--on-primary)' : 'var(--gray-800)',
                                                 fontSize: '0.875rem',
                                                 lineHeight: 1.6,
                                                 whiteSpace: 'pre-wrap',
@@ -346,18 +343,7 @@ export function ExercisePage() {
                                         key={s}
                                         onClick={() => sendChatMessage(s)}
                                         disabled={chatLoading}
-                                        style={{
-                                            padding: '0.375rem 0.75rem',
-                                            fontSize: '0.8rem',
-                                            border: '1.5px solid var(--gray-200)',
-                                            borderRadius: '9999px',
-                                            background: 'white',
-                                            cursor: 'pointer',
-                                            color: 'var(--gray-600)',
-                                            transition: 'all 0.15s ease',
-                                        }}
-                                        onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--primary-300)'; e.currentTarget.style.color = 'var(--primary-700)'; }}
-                                        onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--gray-200)'; e.currentTarget.style.color = 'var(--gray-600)'; }}
+                                        className="chat-suggestion"
                                     >
                                         {s}
                                     </button>

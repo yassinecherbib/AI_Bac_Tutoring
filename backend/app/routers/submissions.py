@@ -79,6 +79,7 @@ async def _submit_practice(data: SubmissionCreate) -> dict:
         ai_text, _ = await generate_chat_response(
             question="" if is_chat else question_text or data.answer_text,
             student_message=data.answer_text if is_chat else student_answer or data.answer_text,
+            student_answer="" if is_chat else student_answer or data.answer_text,
             official_correction=official_answer,
         )
     except AIUpstreamError as exc:

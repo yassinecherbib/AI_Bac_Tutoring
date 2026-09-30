@@ -65,6 +65,7 @@ async def _prepare_practice_chat_context(
         "question_text": context.question_text,
         "topic": context.topic,
         "official_correction": rag_result.get("answer_text") if rag_result else None,
+        "student_answer": context.student_answer,
         "history": [item.model_dump() for item in data.history[-10:]],
     }
 
@@ -117,6 +118,7 @@ async def _prepare_regular_chat_context(
         "question_text": exercise_data.get("question_text", ""),
         "topic": exercise_data.get("topic", ""),
         "official_correction": official_correction,
+        "student_answer": submission_data.get("answer_text", ""),
         "history": history,
     }
 
@@ -140,6 +142,7 @@ async def send_chat_message(
         ai_response, verifier_diagnostic = await generate_chat_response(
             question=context["question_text"] or "Question d'examen",
             student_message=data.content,
+            student_answer=context["student_answer"],
             chat_history=context["history"],
             official_correction=context["official_correction"],
             topic=context["topic"],

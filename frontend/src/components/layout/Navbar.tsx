@@ -1,6 +1,7 @@
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { useDarkModeStore } from '../../store/darkModeStore';
+import { Icon } from '../ui/Icon';
 
 const DarkToggle = () => {
     const { isDark, toggle } = useDarkModeStore();
@@ -11,7 +12,7 @@ const DarkToggle = () => {
             title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
             aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
         >
-            {isDark ? '☀️' : '🌙'}
+            <Icon name={isDark ? 'sun' : 'moon'} size={19} />
         </button>
     );
 };
@@ -30,7 +31,7 @@ export function Navbar() {
             <div className="navbar-inner">
                 {/* Logo */}
                 <Link to="/" className="navbar-logo">
-                    <span style={{ fontSize: '1.5rem' }}>🎓</span>
+                    <span className="navbar-logo-mark" aria-hidden="true" />
                     <span className="navbar-logo-text">
                         TuniBAC AI
                     </span>
@@ -44,20 +45,20 @@ export function Navbar() {
                 ) : (
                     <div className="navbar-actions">
                         <Link to="/exams" className="nav-link">
-                            📚 Examens
+                            <Icon name="book" size={18} /> Examens
                         </Link>
 
                         {user ? (
                             <>
                                 {user.role === 'ADMIN' && (
                                     <Link to="/admin" className="nav-link">
-                                        ⚙️ Admin
+                                        <Icon name="shield" size={18} /> Admin
                                     </Link>
                                 )}
 
                                 {user.role !== 'ADMIN' && (
                                     <Link to="/concept-gaps" className="nav-link">
-                                        🧩 Mes Lacunes
+                                        <Icon name="chart" size={18} /> Mes Lacunes
                                     </Link>
                                 )}
 
