@@ -2,12 +2,12 @@
 AI Service — openai/gpt-oss-120b via Groq
 
 Two-agent architecture:
-  1. Verifier (temp=0.0, max_tokens=300)
+  1. Verifier (temp=0.0, completion budget=2048)
      - Receives: question + student_answer + official_answer
      - Returns: structured diagnostic (correct/errors/score/hint_direction)
      - The ONLY agent that sees the official answer
 
-  2. Tutor (temp=0.5, max_tokens=600)
+  2. Tutor (temp=0.5, completion budget=2048)
      - Receives: question + student_answer + Verifier's diagnostic (NOT the raw answer)
      - Returns: Socratic reply in JSON {"tutor_reply": "...", "leaked_solution": false}
      - Never has access to the official answer → true Socratic guidance
@@ -85,6 +85,66 @@ class AIUpstreamError(RuntimeError):
         self.code = code
         self.retryable = retryable
         self.stage = stage
+
+
+_GPT_OSS_MODELS = {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}
+
+# These are the existing response contracts, enforced by constrained decoding
+# on supported models. Keep local validation and anti-leak checks as well.
+_JSON_OUTPUT_PROPERTIES = {
+    "Verifier": {
+        "correct": {"type": "boolean"},
+        "partial": {"type": "boolean"},
+        "score_fraction": {"type": "number"},
+        "errors": {"type": "array", "items": {"type": "string"}},
+        "missing_concepts": {"type": "array", "items": {"type": "string"}},
+        "hint_direction": {"type": "string"},
+    },
+    "Tutor": {
+        "tutor_reply": {"type": "string"},
+        "leaked_solution": {"type": "boolean"},
+    },
+    "Correction": {
+        **{field: {"type": "string"} for field in (
+            "stepCorrect", "stepBreak", "stepWhyWrong", "stepPrinciple",
+            "stepSolution", "stepRecap",
+        )},
+        "detectedErrors": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "type": {"type": "string"},
+                    "description": {"type": "string"},
+                },
+                "required": ["type", "description"],
+                "additionalProperties": False,
+            },
+        },
+        "missingConcepts": {"type": "array", "items": {"type": "string"}},
+        "prerequisiteTopics": {"type": "array", "items": {"type": "string"}},
+        "scoreEstimate": {"type": "number"},
+    },
+}
+
+
+def _groq_response_format(model: str, label: str) -> dict:
+    properties = _JSON_OUTPUT_PROPERTIES.get(label)
+    if model not in _GPT_OSS_MODELS or properties is None:
+        return {"type": "json_object"}
+    return {
+        "type": "json_schema",
+        "json_schema": {
+            "name": label.lower(),
+            "strict": True,
+            "schema": {
+                "type": "object",
+                "properties": properties,
+                "required": list(properties),
+                "additionalProperties": False,
+            },
+        },
+    }
 
 
 def _reserve_client_order() -> list[int]:
@@ -192,6 +252,21 @@ def _groq_error_metadata(exc: Exception) -> tuple[Any, Any, Any]:
     return status_code, provider_request_id, headers.get("retry-after")
 
 
+def _groq_generation_failure(exc: Exception) -> str | None:
+    """Recognize provider generation errors without recording prompt/output text."""
+    body = getattr(exc, "body", None)
+    if not isinstance(body, dict):
+        return None
+    error = body.get("error", body)
+    if not isinstance(error, dict) or error.get("code") != "json_validate_failed":
+        return None
+    if error.get("failed_generation") == (
+        "max completion tokens reached before generating a valid document"
+    ):
+        return "completion_budget_exhausted"
+    return "json_generation_failed"
+
+
 def _log_groq_failure(
     exc: Exception,
     *,
@@ -205,9 +280,10 @@ def _log_groq_failure(
     logger.error(
         "groq_request_failed request_id=%s stage=%s model=%s key_index=%s "
         "attempt=%s error_type=%s status=%s provider_request_id=%s "
-        "retry_after=%s elapsed=%.4f",
+        "retry_after=%s generation_failure=%s elapsed=%.4f",
         get_request_id(), label, model, key_index + 1, attempt,
-        type(exc).__name__, status_code, provider_request_id, retry_after, elapsed,
+        type(exc).__name__, status_code, provider_request_id, retry_after,
+        _groq_generation_failure(exc), elapsed,
     )
 
 
@@ -242,9 +318,50 @@ async def _call_groq(
                 temperature=temperature,
             )
             if json_mode:
-                kwargs["response_format"] = {"type": "json_object"}
+                kwargs["response_format"] = _groq_response_format(use_model, label)
+            if use_model in _GPT_OSS_MODELS:
+                # GPT-OSS counts reasoning and visible output against the same
+                # completion budget. These short diagnostics need low effort.
+                kwargs["reasoning_effort"] = "low"
 
-            response = await _clients[client_index].chat.completions.create(**kwargs)
+            for generation_attempt in range(2):
+                try:
+                    response = await _clients[client_index].chat.completions.create(**kwargs)
+                except BadRequestError as exc:
+                    if not json_mode or not _groq_generation_failure(exc):
+                        raise
+                    _log_groq_failure(
+                        exc, label=label, model=use_model, key_index=client_index,
+                        attempt=attempt, elapsed=time.perf_counter() - started,
+                    )
+                    if generation_attempt == 1:
+                        raise AIUpstreamError(
+                            f"AI_{label.upper()}_INVALID_RESPONSE",
+                            retryable=True,
+                            stage=label,
+                        ) from exc
+                else:
+                    if getattr(response.choices[0], "finish_reason", None) != "length":
+                        break
+                    logger.warning(
+                        "groq_response_truncated request_id=%s stage=%s "
+                        "model=%s completion_budget=%s",
+                        get_request_id(), label, use_model,
+                        kwargs["max_completion_tokens"],
+                    )
+                    if generation_attempt == 1:
+                        raise AIUpstreamError(
+                            f"AI_{label.upper()}_INVALID_RESPONSE",
+                            retryable=True,
+                            stage=label,
+                        )
+                # Repair generation on the same key: rotating credentials cannot
+                # increase an exhausted token budget. Never retry unrelated 400s.
+                kwargs["max_completion_tokens"] = max(
+                    kwargs["max_completion_tokens"],
+                    min(8192, max(2048, kwargs["max_completion_tokens"] * 2)),
+                )
+
             content = response.choices[0].message.content or ""
             if not content.strip():
                 raise AIUpstreamError(
@@ -363,7 +480,7 @@ async def verify_student_answer(
         raw = await _call_groq(
             messages=messages,
             temperature=0.0,
-            max_tokens=350,
+            max_tokens=2048,
             label="Verifier",
             json_mode=True,
             model=MODEL_VERIFIER,
@@ -484,7 +601,7 @@ async def generate_chat_response(
     raw = await _call_groq(
         messages=messages,
         temperature=0.5,
-        max_tokens=400,
+        max_tokens=2048,
         label="Tutor",
         json_mode=True,
     )
@@ -545,7 +662,7 @@ async def generate_correction(
     raw = await _call_groq(
         messages=messages,
         temperature=0.1,
-        max_tokens=1000,
+        max_tokens=4096,
         label="Correction",
         json_mode=True,
     )
