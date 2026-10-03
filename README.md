@@ -74,6 +74,7 @@ The root `bac_info_YYYY_qa.md` files are source material for the maintained inge
 - [Architecture and code map](docs/ARCHITECTURE.md)
 - [Development and operations](docs/OPERATIONS.md)
 - [Security notes](docs/SECURITY.md)
+- [Production deployment](DEPLOYMENT.md)
 
 ## Security note
 
