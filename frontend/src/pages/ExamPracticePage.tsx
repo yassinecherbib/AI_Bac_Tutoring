@@ -219,7 +219,7 @@ export function ExamPracticePage() {
                     correction_id: '',
                     user_id: 'amir',
                     role: 'ASSISTANT',
-                    content: '🔒 Connecte-toi pour recevoir la correction d\'Amir !',
+                    content: '🔒 Connecte-toi pour recevoir la correction d\'Yassine !',
                     created_at: new Date().toISOString(),
                 };
                 setChatMessages((prev) => ({
@@ -318,7 +318,7 @@ export function ExamPracticePage() {
             }));
         } catch (err: unknown) {
             console.error('Chat error:', err);
-            const apiError = readApiError(err, 'Amir est temporairement indisponible.');
+            const apiError = readApiError(err, 'Yassine est temporairement indisponible.');
             setChatErrors(prev => ({
                 ...prev,
                 [qId]: {
@@ -689,9 +689,9 @@ export function ExamPracticePage() {
                         >
                             {submitting ? (
                                 <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                    <span className="spinner" /> Amir réfléchit...
+                                    <span className="spinner" /> Yassine réfléchit...
                                 </span>
-                            ) : isSubmitted ? 'Répondu' : 'Soumettre à Amir'}
+                            ) : isSubmitted ? 'Répondu' : 'Soumettre à Yassine'}
                         </button>
                     </div>
                 </div>
@@ -700,7 +700,7 @@ export function ExamPracticePage() {
                 {qMessages.length > 0 && (
                     <div className="glass-card" style={{ padding: '1.5rem 2rem', marginBottom: '1.5rem' }}>
                         <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                            Amir
+                            Yassine
                         </h3>
 
                         {/* Message History */}
@@ -733,7 +733,7 @@ export function ExamPracticePage() {
                             {sendingChat[currentQ.id] && (
                                 <div style={{ alignSelf: 'flex-start', padding: '0.75rem 1.25rem', background: 'var(--gray-50)', borderRadius: '0 1rem 1rem 1rem', fontSize: '0.85rem' }}>
                                     <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                        <span className="spinner" style={{ width: 14, height: 14 }} /> Amir répond...
+                                        <span className="spinner" style={{ width: 14, height: 14 }} /> Yassine répond...
                                     </span>
                                 </div>
                             )}
@@ -786,7 +786,7 @@ export function ExamPracticePage() {
                                 value={chatInput[currentQ.id] || ''}
                                 onChange={(e) => setChatInput(prev => ({ ...prev, [currentQ.id]: e.target.value }))}
                                 onKeyDown={(e) => e.key === 'Enter' && handleSendChat(currentQ.id)}
-                                placeholder="Pose une question à Amir..."
+                                placeholder="Pose une question à Yassine..."
                                 className="input-field"
                                 style={{ padding: '0.6rem 1rem' }}
                             />

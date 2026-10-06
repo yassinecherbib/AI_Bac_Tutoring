@@ -104,7 +104,7 @@ export function ExamListPage() {
                                     Mode Pratique Interactif — BAC 2019
                                 </div>
                                 <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                                    Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Amir
+                                    Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Yassine
                                 </div>
                             </div>
                             <span className="practice-year-action">
@@ -133,7 +133,7 @@ export function ExamListPage() {
                                     Mode Pratique Interactif — BAC 2018
                                 </div>
                                 <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                                    Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Amir
+                                    Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Yassine
                                 </div>
                             </div>
                             <span className="practice-year-action">
@@ -162,7 +162,7 @@ export function ExamListPage() {
                                     Mode Pratique Interactif — BAC 2017
                                 </div>
                                 <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                                    Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Amir
+                                    Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Yassine
                                 </div>
                             </div>
                             <span className="practice-year-action">
@@ -191,7 +191,7 @@ export function ExamListPage() {
                                     Mode Pratique Interactif — BAC 2016
                                 </div>
                                 <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                                    Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Amir
+                                    Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Yassine
                                 </div>
                             </div>
                             <span className="practice-year-action">
@@ -220,7 +220,7 @@ export function ExamListPage() {
                                     Mode Pratique Interactif — BAC 2015
                                 </div>
                                 <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                                    Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Amir
+                                    Questions V/F, complétion de tableaux, rédaction — avec correction instantanée par Yassine
                                 </div>
                             </div>
                             <span className="practice-year-action">

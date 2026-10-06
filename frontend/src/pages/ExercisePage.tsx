@@ -272,7 +272,7 @@ export function ExercisePage() {
                         {/* Amir's Direct Response (replaces 6-step bars) */}
                         <div className="glass-card" style={{ padding: '1.5rem 2rem', marginBottom: '1.5rem' }}>
                             <h3 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                <Icon name="message" size={19} /> Réponse d'Amir
+                                <Icon name="message" size={19} /> Réponse d'Yassine
                             </h3>
                             <div style={{
                                 padding: '1.25rem 1.5rem',
