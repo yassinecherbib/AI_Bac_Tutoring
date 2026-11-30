@@ -1,81 +1,60 @@
 # TuniBAC AI
 
-TuniBAC AI is a Tunisian Baccalaureate Informatique study platform. Students can browse BAC exercises, submit answers for guided AI correction, ask follow-up questions, practise selected BAC years interactively, and review concept gaps.
+**A guided practice platform for Tunisia’s Baccalauréat Informatique.** Work through past exam questions, get feedback on your own answer, and ask follow-up questions when you get stuck.
 
-## What the project contains
+## What students can do
 
-- A React + TypeScript frontend for authentication, exams, exercises, practice mode, corrections, regular chat, and concept-gap views.
-- A FastAPI backend with custom JWT authentication, Supabase/PostgREST persistence, Pinecone retrieval, and Groq-powered tutoring.
-- A Socratic tutor and structured verifier using `openai/gpt-oss-120b` through Groq.
-- BAC question packs in `frontend/src/data` and canonical retrieval sources in `backend/data`.
+| Experience | What it does |
+| --- | --- |
+| **Past papers** | Browse exams and exercises or open a practice pack from 2015–2019. |
+| **Interactive practice** | Get immediate checks on structured questions and AI-guided correction on written or code answers. |
+| **Socratic tutoring** | Get a hint grounded in the official correction, then continue the conversation around your attempt. |
+| **Concept gaps** | Review recurring difficulty by concept from recorded submissions. |
 
-Practice mode keeps its conversation in the browser. The first answer uses `POST /api/v1/submissions/`; subsequent messages use `POST /api/v1/chat/{practice_id}/message`, retrieve the official answer on the server, and do not write `chat_messages`. Regular exercise chats remain persisted.
+## How the tutoring works
 
-## Architecture
-
-```text
-Browser (React/Vite)
-        |
-        v
-FastAPI /api/v1
-  |       |        |
-  |       |        +--> Groq tutor + verifier
-  |       +-----------> Pinecone RAG (official answers)
-  +-------------------> Supabase PostgREST (users, exercises, submissions, chats)
+```mermaid
+flowchart LR
+    A["Student answer"] --> V["Structured verifier"]
+    P["Scoped Pinecone retrieval"] --> V
+    V --> T["Socratic tutor"]
+    T --> F["Hint and next question"]
 ```
 
-The backend assigns an `X-Request-ID` correlation ID to every request. Provider failures are logged with sanitized metadata and returned as retryable HTTP `503` responses; prompts, student content, official answers, and API keys are never logged.
+The FastAPI backend scopes retrieval by exam year, session, exercise, and sub-question. The verifier receives the official correction and sends a structured diagnosis to the tutor, which turns it into feedback. Both stages run through Groq. The React and TypeScript frontend talks to FastAPI, which handles authentication and persists regular submissions and chat through Supabase/PostgREST.
 
-## Local setup
+Practice-mode follow-ups stay in the browser. The initial attempt goes through the submissions API, and subsequent turns send browser-held context to the practice chat endpoint. Official corrections stay server-side. Structured practice packs bundle a small set of answer keys for instant feedback.
 
-### Backend
+## Run locally
+
+Use **Python 3.12**, **Node.js 20**, and your own Supabase, Pinecone, and Groq credentials. Apply the [database migrations](supabase/migrations) to your Supabase project. Keep service credentials in `backend/.env`.
+
+From the repository root, start the backend in PowerShell.
 
 ```powershell
 cd backend
-python -m venv venv
-.\venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-copy .env.example .env
-uvicorn app.main:app --reload --port 8000
+python -m venv .venv
+Copy-Item .env.example .env
+# Fill in .env before starting the API.
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
-Fill `.env` with the Supabase, Pinecone, Groq, and JWT settings listed in `backend/.env.example`. The numbered `GROQ_API_KEY_1` through `GROQ_API_KEY_3` values are optional; duplicate and empty keys are ignored.
+In a second terminal, from the repository root.
 
-### Frontend
-
-```powershell
+```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-The default frontend is `http://localhost:5173` and the default API is `http://localhost:8000/api/v1`. Set `VITE_API_BASE_URL` when using another backend port.
+Open [http://localhost:5173/practice/2019](http://localhost:5173/practice/2019). Vite proxies `/api` to port 8000. For your own Pinecone index, run `.\.venv\Scripts\python.exe scripts/ingest_all.py` from `backend/` to load the maintained 2015–2019 correction packs.
 
-## Verification
+## Code and documentation
 
-```powershell
-# backend, from backend/
-python -m unittest test_ai_service.py test_practice_chat.py
-python -m compileall -q app
-
-# frontend, from frontend/
-npm run build
-```
-
-`npm run lint` currently reports legacy `any` and hook warnings in unrelated existing files; the production build and TypeScript check are the release gate.
-
-## Data and ingestion
-
-The root `bac_info_YYYY_qa.md` files are source material for the maintained ingestion scripts. Use `backend/scripts/ingest_all.py` for a complete BAC 2015-2019 ingest or `backend/scripts/ingest_2015_2018.py` for the older Q&A format. Official corrections remain server-side RAG metadata used by the verifier. Structured practice packs intentionally bundle their small answer keys for local feedback; those keys are the documented browser-visible exception.
-
-## API and operations documentation
-
-- [API contract](docs/API.md)
-- [Architecture and code map](docs/ARCHITECTURE.md)
-- [Development and operations](docs/OPERATIONS.md)
-- [Security notes](docs/SECURITY.md)
-- [Production deployment](DEPLOYMENT.md)
-
-## Security note
-
-The tracked Supabase hardening migration enables RLS on the application tables with no `anon`/`authenticated` policies and grants the server-only `service_role` the narrow privileges required by FastAPI. The migration includes the pre-hardening snapshot; verify the live project after applying migrations rather than assuming local files change a remote database. Treat the tracked environment file as sensitive and rotate exposed credentials before production use.
+| Area | Start here |
+| --- | --- |
+| Student experience | [Practice page](frontend/src/pages/ExamPracticePage.tsx) · [Question packs](frontend/src/data) |
+| AI and retrieval | [Tutoring service](backend/app/services/ai_service.py) · [RAG service](backend/app/services/rag_service.py) |
+| Developer docs | [API contract](docs/API.md) · [Architecture](docs/ARCHITECTURE.md) · [Operations and checks](docs/OPERATIONS.md) |
+| Deployment | [Vercel and Render](DEPLOYMENT.md) · [Security and credential history](docs/SECURITY.md) |
